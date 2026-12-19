@@ -39,6 +39,15 @@ def exercise(stop):
                 os.write(master, b"C")
                 changed = until(master, b"Apricot")
                 assert len(changed) < len(initial) and b"Hello" not in changed
+                resize(24, 13)
+                proc.send_signal(signal.SIGWINCH)
+                compact = until(master, b"q Quit")
+                assert "한글".encode() in compact and "Apri…".encode() in compact
+                assert b"Apricot" not in compact
+                os.write(master, b"\x1b[Z")
+                until(master, b"Mint")
+                os.write(master, b"\t")
+                until(master, "Apri…".encode())
                 resize(36, 10)
                 proc.send_signal(signal.SIGWINCH)
                 until(master, b"Enlarge")
@@ -66,8 +75,9 @@ def exercise(stop):
 def wake():
     master, slave = pty.openpty()
     reader, writer = os.pipe()
+    program = os.path.join(os.path.dirname(sys.argv[-1]), "wake")
     try:
-        with subprocess.Popen([*sys.argv[1:-1], "out/wake"], stdin=slave, stdout=slave, stderr=reader) as proc:
+        with subprocess.Popen([*sys.argv[1:-1], program], stdin=slave, stdout=slave, stderr=reader) as proc:
             try:
                 until(master, b"asleep")
                 os.write(writer, b"*")
@@ -81,7 +91,8 @@ def wake():
 
 
 if __name__ == "__main__":
+    assert subprocess.check_output([*sys.argv[1:], "--version"], timeout=4) == b"tui 0.9.0\n"
     wake()
     exercise(False)
     exercise(True)
-    print("PTY wake, resize, paste, diff rendering, quit and SIGTERM passed")
+    print("Version, PTY wake, compact labels, resize, paste, diff rendering, quit and SIGTERM passed")

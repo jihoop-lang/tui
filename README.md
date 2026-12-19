@@ -1,4 +1,4 @@
-# tui
+# tui 0.9.0
 
 [한국어](README.ko.md) · [Gallery source](examples/gallery.jhp) · [jihoop](https://github.com/jihoop-lang/jihoop)
 
@@ -9,30 +9,34 @@ or third-party runtime dependency.
 
 ## Try the gallery
 
-Use x86-64 or AArch64 Linux and a UTF-8 terminal. Install the
-[current jihoop build](https://jihoop-lang.github.io/jihoop/#install)
-with `@std/terminal.jhp` (jihoop commit `03ab3e6` or newer).
-The original v0.8.0 tag predates this module.
+Use x86-64 or AArch64 Linux, a UTF-8 terminal and
+[jihoop 0.9.0](https://jihoop-lang.github.io/jihoop/#install) with its standard library.
 
 ```sh
 git clone https://github.com/jihoop-lang/tui.git
 cd tui
 ./dev
+out/tui --version
 out/tui
 ```
 
-Select a color with the arrows and quit with **q**. Set `JIHOOP` to an
-absolute compiler path for a local build. `./dev test` runs unit and PTY
-tests with Python 3 and jihoop at both optimization levels.
+Select a color with **←** and **→** or **Shift+Tab** and **Tab**. Resize
+the terminal down to 24 × 13 to see labels shorten. Quit with **q**.
+`./dev` uses `JIHOOP` if set to an absolute compiler path, then checks
+`../jihoop/out/jihoop` and finally `jihoop` on PATH. `./dev test` runs
+unit and PTY tests with Python 3 at `-O0` and `-O3`.
 
 ## Draw a frame
 
 In a jihoop project, add the library with
 `jihoop add tui git https://github.com/jihoop-lang/tui.git branch main`.
-Commit the generated lockfile. This program waits for a key after drawing.
+Commit the generated lockfile. For a sibling checkout, use
+`jihoop add tui path ../tui`. The package entry is [mod.jhp](mod.jhp).
+Existing `import "@tui/tui.jhp" as ui` imports continue to work.
+This program waits for a key after drawing.
 
 ```jihoop
-import "@tui/tui.jhp" as ui
+import tui as ui
 
 fn main() -> i64 {
     var term = zeroed(ui.Session)
@@ -41,7 +45,8 @@ fn main() -> i64 {
     ui.init(&display)
     let f = ui.begin(&display, term.rows, term.cols)
     if f != null {
-        ui.text(f, 0, 0, "Hello, 한글", ui.style(0x8edacb, ui.DEFAULT, ui.BOLD))
+        let ink = ui.style(0x8edacb, ui.DEFAULT, ui.BOLD)
+        ui.label(f, 0, 0, f.cols, "Hello, 한글", ui.ALIGN_CENTER, ink)
         if ui.present(&display, 1) {
             var key = zeroed(ui.Key)
             ui.read_key(&term, -1, &key)
@@ -52,6 +57,15 @@ fn main() -> i64 {
     0
 }
 ```
+
+## Fit a label to a column
+
+`ui.label(frame, x, y, width, text, alignment, style)` aligns text in
+the visible part of a field. Choose `ui.ALIGN_LEFT`, `ui.ALIGN_CENTER`
+or `ui.ALIGN_RIGHT`. A long label ends in `…` at a glyph boundary.
+For example, `한글판` in four cells becomes `한…` and uses three cells.
+The function returns the cells used and leaves the remaining padding
+untouched. Use `ui.fill` first to color the whole field.
 
 ## Contracts
 
@@ -70,7 +84,7 @@ fn main() -> i64 {
   `read_event(&term, timeout_ms, fd, &key)`. When `key.code == WAKE`,
   drain the supplied descriptor or stop watching it on EOF or error.
 - [Screen](src/screen.jhp) uses zero-based column and row coordinates.
-  Draw into a fresh `begin` frame with `fill`, `text`, `write`, `box` and
+  Draw into a fresh `begin` frame with `fill`, `text`, `label`, `write`, `box` and
   `cursor`. The cursor defaults to hidden. `begin` rejects dimensions
   outside 1–4096 and grids larger than 1,048,576 cells. Finish with
   `present` or take the bytes with `encode`. A repeated identical frame

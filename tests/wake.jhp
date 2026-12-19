@@ -1,6 +1,6 @@
 import "../tui.jhp" as ui
-import "@libjihoop/linux.jhp" { os_read }
-import "@std/io.jhp" { print }
+import libjihoop.linux { os_read }
+import std.io { print }
 
 // The PTY harness attaches the read end of a worker pipe to fd 2.
 fn main() -> i64 {

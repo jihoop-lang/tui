@@ -1,6 +1,8 @@
-import "../tui.jhp" as ui
-import "@std/arena.jhp" { Buffer }
-import "@std/bytes.jhp" { length, equal }
+import "../mod.jhp" as ui
+import std {
+    arena { Buffer }
+    bytes { length, equal }
+}
 
 fn contains(b: *Buffer, needle: *u8) -> bool {
     let n = length(needle)
@@ -49,6 +51,10 @@ fn keys() -> i64 {
     if ui.decode(&d, "\x03a\x1b[20", 6, false, &k) != 2 || k.code != ui.PASTE { return 17 }
     if ui.decode(&d, "\x1b[20", 4, true, &k) != 0 || !d.pasting { return 18 }
     if ui.decode(&d, "\x1b[201~", 6, false, &k) != 6 || d.pasting { return 19 }
+    let cancel = "\x1b\x1b[A"
+    if ui.decode(&d, cancel, 2, false, &k) != 1 || k.code != ui.ESCAPE || k.mods != 0 { return 26 }
+    if ui.decode(&d, cancel + 1, 3, false, &k) != 3 || k.code != ui.UP { return 27 }
+    if ui.decode(&d, "\x1b[Z", 3, false, &k) != 3 || k.code != ui.TAB || k.mods != ui.SHIFT { return 28 }
     0
 }
 
@@ -78,10 +84,43 @@ fn frames() -> i64 {
     0
 }
 
+fn labels() -> i64 {
+    var d = zeroed(ui.Screen)
+    ui.init(&d)
+    var i = 0
+    while i < 2 {
+        let f = ui.begin(&d, 9, 10)
+        if ui.label(f, 1, 0, 8, "A한글é", ui.ALIGN_CENTER, 0) != 6 { return 30 }
+        if ui.label(f, 1, 1, 6, "한👩‍💻éAB", ui.ALIGN_LEFT, 0) != 6 { return 31 }
+        if ui.label(f, 1, 2, 4, "한글어", ui.ALIGN_RIGHT, 0) != 3 { return 32 }
+        if ui.label(f, 1, 3, 4, "한글", ui.ALIGN_LEFT, 0) != 4 { return 33 }
+        if ui.label(f, 9, 4, 7, "한", ui.ALIGN_LEFT, 0) != 1 { return 34 }
+        if ui.label(f, -2, 5, 4, "A한", ui.ALIGN_LEFT, 0) != 2 { return 35 }
+        if ui.label(f, 0, 6, 10, "Q\x1b[2J", ui.ALIGN_RIGHT, 0) != 5 { return 36 }
+        ui.text(f, 0, 7, "..........", 0)
+        if ui.label(f, 1, 7, 8, "🐇", ui.ALIGN_RIGHT, 0) != 2 { return 37 }
+        if ui.label(f, 0, 8, 0, "a", ui.ALIGN_LEFT, 0) != 0 ||
+            ui.label(f, -8, 8, 8, "b", ui.ALIGN_LEFT, 0) != 0 ||
+            ui.label(f, 0, 9, 5, "c", ui.ALIGN_LEFT, 0) != 0 ||
+            ui.label(f, 2, 8, 8, "", ui.ALIGN_RIGHT, 0) != 0 { return 38 }
+        let b = ui.encode(&d)
+        if i == 0 && (!contains(b, "  A한글é  ") || !contains(b, " 한👩‍💻é…   ") ||
+            !contains(b, "  한…     ") || !contains(b, " 한글     ") ||
+            !contains(b, "         …") || !contains(b, "A…        ") ||
+            !contains(b, "     Q?[2J") || !contains(b, ".......🐇.")) { return 39 }
+        if i == 1 && b.len != 0 { return 40 }
+        i += 1
+    }
+    ui.destroy(&d)
+    0
+}
+
 fn main() -> i64 {
     let a = unicode()
     if a != 0 { return a }
     let b = keys()
     if b != 0 { return b }
-    frames()
+    let c = frames()
+    if c != 0 { return c }
+    labels()
 }

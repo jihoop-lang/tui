@@ -1,7 +1,14 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-compiler=${JIHOOP:-jihoop}
+compiler=${JIHOOP:-}
+if [ -z "$compiler" ]; then
+    if [ -x ../jihoop/out/jihoop ]; then
+        compiler=../jihoop/out/jihoop
+    else
+        compiler=jihoop
+    fi
+fi
 mkdir -p out
 case ${1:-build} in
     build) exec "$compiler" build --offline -O3 ;;

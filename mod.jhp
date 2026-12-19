@@ -1,0 +1,2 @@
+// Package entry for `import tui`. The existing file import stays valid.
+pub import "tui.jhp" *

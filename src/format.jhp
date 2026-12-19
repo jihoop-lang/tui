@@ -1,5 +1,7 @@
-import "@std/arena.jhp" { Buffer, Arena, append, push, alloc }
-import "@std/bytes.jhp" { length }
+import std {
+    arena { Buffer, Arena, append, push, alloc }
+    bytes { length }
+}
 
 pub fn string(b: *Buffer, s: *u8) { append(b, s, length(s)) }
 

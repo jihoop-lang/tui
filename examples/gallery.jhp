@@ -1,42 +1,63 @@
-import "../tui.jhp" as ui
-import "@std/io.jhp" { put }
-import "@std/bytes.jhp" { length }
+import "../mod.jhp" as ui
+import std {
+    arena { join }
+    bytes { equal }
+    io { put }
+}
 
-fn swatch(f: *ui.Frame, x: i64, y: i64, color: i64, name: *u8, active: bool) {
+fn swatch(f: *ui.Frame, x: i64, y: i64, w: i64, color: i64, name: *u8, active: bool) {
     let bg = if active { color } else { 0x1c2432 }
     let fg = if active { 0x121923 } else { color }
     let ink = ui.style(fg, bg, ui.BOLD)
-    ui.fill(f, x, y, 12, 3, ink)
-    ui.text(f, x + (12 - length(name)) / 2, y + 1, name, ink)
+    ui.fill(f, x, y, w, 3, ink)
+    ui.label(f, x, y + 1, w, name, ui.ALIGN_CENTER, ink)
 }
 
 fn paint(t: *ui.Session, d: *ui.Screen, choice: i64) -> bool {
     let f = ui.begin(d, t.rows, t.cols)
     if f == null { return false }
-    let base = ui.style(0xdce6f6, 0x111620, 0)
-    let quiet = ui.style(0x91a2bb, 0x111620, 0)
+    let paper = 0x111620
+    let base = ui.style(0xdce6f6, paper, 0)
+    let quiet = ui.style(0x91a2bb, paper, 0)
     ui.fill(f, 0, 0, f.cols, f.rows, base)
-    if f.cols < 55 || f.rows < 15 {
-        ui.text(f, 0, 0, "TUI   Enlarge to 55 × 15     q  Quit", base)
+    if f.cols < 24 || f.rows < 13 {
+        ui.label(f, 0, 0, f.cols, "TUI   Enlarge to 24 × 13     q  Quit", ui.ALIGN_LEFT, base)
         return ui.present(d, 1)
     }
-    let x = (f.cols - 53) / 2
-    let y = (f.rows - 15) / 2
-    ui.box(f, x, y, 53, 13, ui.style(0x364356, 0x111620, 0))
-    ui.text(f, x + 4, y + 2, "TUI   /   Palette", ui.style(0x91dbce, 0x111620, ui.BOLD))
-    ui.text(f, x + 4, y + 4, "Hello, 한글 · éclair · 🐇", base)
-    swatch(f, x + 4, y + 6, 0x8edacb, "Mint", choice == 0)
-    swatch(f, x + 20, y + 6, 0xf0bc84, "Apricot", choice == 1)
-    swatch(f, x + 36, y + 6, 0xb6abed, "Iris", choice == 2)
-    ui.text(f, x + 4, y + 10, "← →  Select                         q  Quit", quiet)
-    ui.text(f, x + 1, y + 13, ui.decimal(f.mem, f.cols), quiet)
-    ui.text(f, x + 5, y + 13, "×", quiet)
-    ui.text(f, x + 7, y + 13, ui.decimal(f.mem, f.rows), quiet)
-    ui.text(f, x + 35, y + 13, "jihoop-lang/tui", quiet)
+    let w = if f.cols < 59 { f.cols - 2 } else { 57 }
+    let x = (f.cols - w) / 2
+    let y = (f.rows - 13) / 2
+    let gap = if w < 40 { 1 } else { 3 }
+    let card = (w - 4 - 2 * gap) / 3
+    let field = 3 * card + 2 * gap
+    let left = x + (w - field) / 2
+    let mint = 0x8edacb
+    let apricot = 0xf0bc84
+    let iris = 0xb6abed
+    let accent = if choice == 0 { mint } else if choice == 1 { apricot } else { iris }
+    let hex = if choice == 0 { "#8EDACB" } else if choice == 1 { "#F0BC84" } else { "#B6ABED" }
+    ui.box(f, x, y, w, 12, ui.style(0x364356, paper, 0))
+    ui.text(f, left, y + 1, "TUI  /  Palette", ui.style(accent, paper, ui.BOLD))
+    if field >= 24 { ui.label(f, left, y + 1, field, hex, ui.ALIGN_RIGHT, quiet) }
+    ui.label(f, left, y + 3, field, "Hello, 한글 · éclair · 🐇", ui.ALIGN_LEFT, base)
+    swatch(f, left, y + 5, card, mint, "Mint", choice == 0)
+    swatch(f, left + card + gap, y + 5, card, apricot, "Apricot", choice == 1)
+    swatch(f, left + 2 * (card + gap), y + 5, card, iris, "Iris", choice == 2)
+    ui.text(f, left, y + 9, "← → Select", quiet)
+    ui.label(f, left, y + 9, field, "q Quit", ui.ALIGN_RIGHT, quiet)
+    let size = join(f.mem, ui.decimal(f.mem, f.cols), join(f.mem, " × ", ui.decimal(f.mem, f.rows)))
+    ui.text(f, left, y + 12, size, quiet)
+    if field >= 28 { ui.label(f, left, y + 12, field, "jihoop-lang/tui", ui.ALIGN_RIGHT, quiet) }
     ui.present(d, 1)
 }
 
-fn main() -> i64 {
+fn main(argc: i64, argv: **u8) -> i64 {
+    if argc == 2 && equal(argv[1], "--version") { put(1, "tui 0.9.0\n"); return 0 }
+    if argc != 1 {
+        let help = argc == 2 && (equal(argv[1], "--help") || equal(argv[1], "-h"))
+        put(if help { 1 } else { 2 }, "Usage: tui [--help | --version]\n")
+        return if help { 0 } else { 2 }
+    }
     var t = zeroed(ui.Session)
     if !ui.open(&t) { put(2, "Run the gallery in a terminal.\n"); return 1 }
     var d = zeroed(ui.Screen)
@@ -49,8 +70,9 @@ fn main() -> i64 {
         if ui.read_key(&t, -1, &key) < 0 { status = 1; break }
         if key.code == ui.CLOSE || key.code == 113 || key.code == ui.ESCAPE ||
             (key.code == 99 && key.mods == ui.CTRL) { break }
-        if key.code == ui.RIGHT || key.code == ui.TAB { choice = (choice + 1) % 3 }
-        if key.code == ui.LEFT { choice = (choice + 2) % 3 }
+        if key.code == ui.LEFT || (key.code == ui.TAB && key.mods == ui.SHIFT) {
+            choice = (choice + 2) % 3
+        } else if key.code == ui.RIGHT || key.code == ui.TAB { choice = (choice + 1) % 3 }
     }
     ui.destroy(&d)
     if !ui.close(&t) { return 1 }

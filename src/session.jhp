@@ -1,8 +1,10 @@
-import "@std/terminal.jhp" as tty
-import "@std/arena.jhp" { arena, alloc, release, Arena }
-import "@std/io.jhp" { write_all }
-import "@std/bytes.jhp" { length, copy_bytes }
-import "@libjihoop/linux.jhp" { os_read, os_poll, os_close }
+import std {
+    terminal as tty
+    arena { arena, alloc, release, Arena }
+    io { write_all }
+    bytes { length, copy_bytes }
+}
+import libjihoop.linux { os_read, os_poll, os_close }
 import "input.jhp" { Key, Decoder, decode, CLOSE, RESIZE, WAKE }
 import "system.jhp" { SIGMASK, SIGNALFD, CLOCK }
 

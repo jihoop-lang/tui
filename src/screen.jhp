@@ -1,8 +1,10 @@
 // Each frame owns its text. The previous frame survives for exactly
 // one diff, even when the caller reuses its text buffers.
-import "@std/arena.jhp" { Arena, arena, reset_arena, release, alloc, buffer, Buffer, append, push }
-import "@std/bytes.jhp" { length }
-import "@std/io.jhp" { write_all }
+import std {
+    arena { Arena, arena, reset_arena, release, alloc, buffer, Buffer, append, push }
+    bytes { length }
+    io { write_all }
+}
 import "unicode.jhp" { glyph }
 import "format.jhp" { string, number }
 
@@ -136,6 +138,37 @@ pub fn write(f: *Frame, x: i64, y: i64, limit: i64, s: *u8, n: i64, color: i64) 
 
 pub fn text(f: *Frame, x: i64, y: i64, s: *u8, color: i64) -> i64 {
     write(f, x, y, f.cols - x, s, length(s), color)
+}
+
+pub const ALIGN_LEFT: i64 = 0
+pub const ALIGN_CENTER: i64 = 1
+pub const ALIGN_RIGHT: i64 = 2
+
+// Align inside the visible part of a field. Only paint the label itself.
+// If text remains, reserve the last cell for an ellipsis before drawing.
+pub fn label(f: *Frame, x: i64, y: i64, w: i64, s: *u8, align: i64, color: i64) -> i64 {
+    if y < 0 || y >= f.rows || x >= f.cols || w <= 0 { return 0 }
+    var at = x
+    var room = w
+    if at < 0 { room += at; at = 0 }
+    if room <= 0 { return 0 }
+    if room > f.cols - at { room = f.cols - at }
+    let n = length(s)
+    var bytes = 0
+    var cells = 0
+    while bytes < n {
+        let g = glyph(s + bytes, n - bytes)
+        let end = cells + g.cells
+        if end > room || (end == room && bytes + g.bytes < n) { break }
+        bytes += g.bytes
+        cells = end
+    }
+    let used = cells + if bytes < n { 1 } else { 0 }
+    if align == ALIGN_RIGHT { at += room - used }
+    else if align == ALIGN_CENTER { at += (room - used) / 2 }
+    write(f, at, y, cells, s, bytes, color)
+    if bytes < n { text(f, at + cells, y, "…", color) }
+    used
 }
 
 pub fn box(f: *Frame, x: i64, y: i64, w: i64, h: i64, color: i64) {

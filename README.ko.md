@@ -1,4 +1,4 @@
-# tui
+# tui 0.9.0
 
 [English](README.md) · [갤러리 소스](examples/gallery.jhp)
 
@@ -7,20 +7,22 @@ jihoop으로 만든 리눅스 터미널 UI 라이브러리입니다. 키 입력�
 
 ## 실행하기
 
-x86-64 또는 AArch64 리눅스와 UTF-8 터미널을 사용하세요.
-`@std/terminal.jhp`가 포함된 [jihoop 설치본](https://jihoop-lang.github.io/jihoop/#install)이
-필요합니다. 커밋 `03ab3e6`부터 지원하며 기존 v0.8.0 태그에는 없습니다.
+x86-64 또는 AArch64 리눅스와 UTF-8 터미널에서
+[jihoop 0.9.0](https://jihoop-lang.github.io/jihoop/#install)과 같은 버전의 표준 라이브러리를 사용하세요.
 
 ```sh
 git clone https://github.com/jihoop-lang/tui.git
 cd tui
 ./dev
+out/tui --version
 out/tui
 ```
 
-방향키로 색을 고르고 **q**로 종료합니다. 직접 빌드한 컴파일러를 쓰려면
-`JIHOOP`에 절대 경로를 지정하세요. `./dev test`는 Python 3과 가상 터미널을
-이용해 기본 빌드와 최적화 빌드를 검사합니다.
+**←**와 **→** 또는 **Shift+Tab**과 **Tab**으로 색을 고르고 **q**로 종료합니다.
+터미널을 24 × 13까지 줄이면 긴 이름이 자동으로 줄어듭니다.
+`./dev`는 `JIHOOP`에 지정한 컴파일러의 절대 경로, `../jihoop/out/jihoop`,
+`PATH`의 `jihoop` 순서로 찾습니다. `./dev test`는 Python 3과 가상 터미널을
+이용해 `-O0`과 `-O3`에서 검사합니다.
 
 ## 내 프로그램에서 쓰기
 
@@ -30,13 +32,15 @@ out/tui
 jihoop add tui git https://github.com/jihoop-lang/tui.git branch main
 ```
 
-[작은 예제](README.md#draw-a-frame)는 한 줄을 그린 뒤 키 입력을 기다립니다.
+바로 옆 디렉터리에서 개발할 때는 `jihoop add tui path ../tui`를 사용하세요.
+[작은 예제](README.md#draw-a-frame)는 한 줄을 가운데 정렬하고 키 입력을 기다립니다.
 
-1. `import "@tui/tui.jhp" as ui`로 가져옵니다. 작업 스레드를 시작하기 전에
+1. `import tui as ui`로 [패키지 진입점](mod.jhp)을 가져옵니다.
+   기존 `import "@tui/tui.jhp" as ui`도 지원합니다. 작업 스레드를 시작하기 전에
    `ui.open`으로 터미널을 열고 모든 종료 경로에서 `ui.close`로 복원하세요.
    자식 프로세스는 exec 전에 `ui.restore_signals`를 호출합니다.
 2. `ui.init`으로 화면을 준비합니다. 매 프레임마다 `ui.begin`이 반환한
-   화면에 `fill`, `text`, `write`, `box`, `cursor`를 사용하고 `ui.present`로
+   화면에 `fill`, `text`, `label`, `write`, `box`, `cursor`를 사용하고 `ui.present`로
    출력합니다. 좌표는 왼쪽 위가 (0, 0)이고 열, 행 순서입니다. 화면을 다 썼다면
    `ui.destroy`를 호출하세요.
 3. `ui.read_key`는 이벤트가 있으면 1, 시간이 지나면 0, 오류 시 음수를
@@ -47,6 +51,14 @@ jihoop add tui git https://github.com/jihoop-lang/tui.git branch main
    `ui.read_event(&term, timeout_ms, fd, &key)`를 쓰세요.
    `key.code == ui.WAKE`이면 알림 디스크립터에서 읽고,
    EOF나 오류가 발생한 디스크립터는 다음 대기에서 제외하세요.
+
+## 정해진 폭에 글자 맞추기
+
+`ui.label(frame, x, y, width, text, alignment, style)`은 화면에 보이는 구간에
+글자를 정렬합니다. `ui.ALIGN_LEFT`, `ui.ALIGN_CENTER`, `ui.ALIGN_RIGHT` 중
+하나를 고르세요. 공간이 모자라면 온전한 글자까지만 그리고 `…`를 붙입니다.
+예를 들어 네 칸에 `한글판`을 쓰면 `한…`을 그리고 실제 사용한 칸 수인 3을
+반환합니다. 여백은 그대로 둡니다. 배경 전체를 칠하려면 먼저 `ui.fill`을 호출하세요.
 
 한글, 한자, 결합 악센트와 일부 이모지 시퀀스의 너비를 처리합니다.
 너비가 모호한 문자는 한 칸으로 그립니다. 터미널마다 결과가 다를 수 있습니다.

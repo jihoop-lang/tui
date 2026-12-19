@@ -135,8 +135,10 @@ pub fn decode(d: *Decoder, s: *u8, n: i64, expired: bool, key: *Key) -> i64 {
     if d.pasting { return pasted(d, s, n, key) }
     var p = 0
     if s[0] == 27 {
-        if n == 1 {
-            if !expired { return 0 }
+        // An Escape may be followed immediately by another escape
+        // sequence. Leave that introducer for the next decode.
+        if n == 1 || s[1] == 27 {
+            if n == 1 && !expired { return 0 }
             key.code = ESCAPE
             return 1
         }
