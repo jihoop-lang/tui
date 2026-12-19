@@ -3,11 +3,11 @@ import "@std/arena.jhp" { arena, alloc, release, Arena }
 import "@std/io.jhp" { write_all }
 import "@std/bytes.jhp" { length, copy_bytes }
 import "@libjihoop/linux.jhp" { os_read, os_poll, os_close }
-import "input.jhp" { Key, Decoder, decode, CLOSE, RESIZE }
+import "input.jhp" { Key, Decoder, decode, CLOSE, RESIZE, WAKE }
 import "system.jhp" { SIGMASK, SIGNALFD, CLOCK }
 
 struct Time { seconds: i64, nanos: i64 }
-struct Poll { input: i64, signals: i64 }
+struct Poll { input: i64, signals: i64, wake: i64 }
 const CAPACITY: i64 = 8192
 const SET_MASK: i64 = 2
 // HUP, INT, QUIT, PIPE, TERM and WINCH. Read them in the event loop.
@@ -86,6 +86,13 @@ pub fn close(t: *Session) -> bool {
 // 1 delivers an event, 0 means timeout, negative means an I/O error.
 // The text slice remains valid until the next call. -1 waits indefinitely.
 pub fn read_key(t: *Session, wait: i64, k: *Key) -> i64 {
+    read_event(t, wait, -1, k)
+}
+
+// An optional pollable descriptor lets a worker wake the UI without a
+// timer. WAKE reports readiness, EOF or error. The caller owns the fd
+// and must read it (or stop watching) before waiting again.
+pub fn read_event(t: *Session, wait: i64, wake_fd: i64, k: *Key) -> i64 {
     let until = millis() + wait
     while true {
         let now = millis()
@@ -108,7 +115,8 @@ pub fn read_key(t: *Session, wait: i64, k: *Key) -> i64 {
         var fds = zeroed(Poll)
         fds.input = 1 << 32
         fds.signals = t.signals | (1 << 32)
-        let rc = os_poll((&fds) as *i64, 2, timeout)
+        fds.wake = (wake_fd & 0xffffffff) | (1 << 32)
+        let rc = os_poll((&fds) as *i64, 3, timeout)
         if rc == -4 { continue }
         if rc < 0 { return rc }
         if rc == 0 {
@@ -124,6 +132,11 @@ pub fn read_key(t: *Session, wait: i64, k: *Key) -> i64 {
                 if !measure(t) { return -5 }
                 k.code = RESIZE
             } else { k.code = CLOSE }
+            return 1
+        }
+        if (fds.wake >> 48) != 0 {
+            *k = zeroed(Key)
+            k.code = WAKE
             return 1
         }
         let remaining = t.end - t.start

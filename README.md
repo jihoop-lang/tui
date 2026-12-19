@@ -66,6 +66,9 @@ fn main() -> i64 {
   on failure. Copy `key.text` before reading again. Paste events occur
   between `PASTE_BEGIN` and `PASTE_END`. Treat the chunks as bytes,
   since a boundary may bisect a UTF-8 sequence.
+  To sleep until a key, signal, deadline or worker notification, call
+  `read_event(&term, timeout_ms, fd, &key)`. When `key.code == WAKE`,
+  drain the supplied descriptor or stop watching it on EOF or error.
 - [Screen](src/screen.jhp) uses zero-based column and row coordinates.
   Draw into a fresh `begin` frame with `fill`, `text`, `write`, `box` and
   `cursor`. The cursor defaults to hidden. `begin` rejects dimensions

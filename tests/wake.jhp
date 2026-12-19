@@ -1,0 +1,21 @@
+import "../tui.jhp" as ui
+import "@libjihoop/linux.jhp" { os_read }
+import "@std/io.jhp" { print }
+
+// The PTY harness attaches the read end of a worker pipe to fd 2.
+fn main() -> i64 {
+    var term = zeroed(ui.Session)
+    if !ui.open(&term) { return 1 }
+    var key = zeroed(ui.Key)
+    var result = 2
+    if ui.read_event(&term, 1, 2, &key) == 0 {
+        print("asleep")
+        if ui.read_event(&term, -1, 2, &key) == 1 && key.code == ui.WAKE {
+            var byte = 0
+            if os_read(2, (&byte) as *u8, 1) == 1 && byte == 42 &&
+                ui.read_event(&term, 1, 2, &key) == 0 { result = 0 }
+        }
+    }
+    if !ui.close(&term) { return 3 }
+    result
+}

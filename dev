@@ -9,6 +9,7 @@ case ${1:-build} in
         for opt in -O0 -O3; do
             "$compiler" run --offline "$opt" tests/unit.jhp
             "$compiler" build --offline "$opt"
+            "$compiler" build --offline "$opt" tests/wake.jhp -o out/wake
             python3 -B tests/terminal.py out/tui
         done
         ;;

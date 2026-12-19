@@ -63,7 +63,25 @@ def exercise(stop):
         os.close(master)
 
 
+def wake():
+    master, slave = pty.openpty()
+    reader, writer = os.pipe()
+    try:
+        with subprocess.Popen([*sys.argv[1:-1], "out/wake"], stdin=slave, stdout=slave, stderr=reader) as proc:
+            try:
+                until(master, b"asleep")
+                os.write(writer, b"*")
+                assert proc.wait(4) == 0
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+    finally:
+        for fd in (master, slave, reader, writer):
+            os.close(fd)
+
+
 if __name__ == "__main__":
+    wake()
     exercise(False)
     exercise(True)
-    print("PTY resize, paste, diff rendering, quit and SIGTERM passed")
+    print("PTY wake, resize, paste, diff rendering, quit and SIGTERM passed")

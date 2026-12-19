@@ -43,6 +43,10 @@ jihoop add tui git https://github.com/jihoop-lang/tui.git branch main
    반환합니다. `RESIZE`에서 새 크기로 다시 그리고 `CLOSE`에서 종료합니다.
    `key.text`는 다음 호출 전에 복사하세요. 붙여넣기는 `PASTE_BEGIN`과
    `PASTE_END` 사이의 바이트를 모두 모은 뒤 UTF-8로 해석하세요.
+   작업 스레드의 알림도 함께 기다리려면
+   `ui.read_event(&term, timeout_ms, fd, &key)`를 쓰세요.
+   `key.code == ui.WAKE`이면 알림 디스크립터에서 읽고,
+   EOF나 오류가 발생한 디스크립터는 다음 대기에서 제외하세요.
 
 한글, 한자, 결합 악센트와 일부 이모지 시퀀스의 너비를 처리합니다.
 너비가 모호한 문자는 한 칸으로 그립니다. 터미널마다 결과가 다를 수 있습니다.
