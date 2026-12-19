@@ -1,4 +1,4 @@
-# tui 0.9.0
+# tui 0.1.0
 
 [한국어](README.ko.md) · [Gallery source](examples/gallery.jhp) · [jihoop](https://github.com/jihoop-lang/jihoop)
 

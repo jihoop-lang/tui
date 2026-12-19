@@ -91,7 +91,7 @@ def wake():
 
 
 if __name__ == "__main__":
-    assert subprocess.check_output([*sys.argv[1:], "--version"], timeout=4) == b"tui 0.9.0\n"
+    assert subprocess.check_output([*sys.argv[1:], "--version"], timeout=4) == b"tui 0.1.0\n"
     wake()
     exercise(False)
     exercise(True)

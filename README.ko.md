@@ -1,4 +1,4 @@
-# tui 0.9.0
+# tui 0.1.0
 
 [English](README.md) · [갤러리 소스](examples/gallery.jhp)
 
