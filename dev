@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+compiler=${JIHOOP:-jihoop}
+mkdir -p out
+case ${1:-build} in
+    build) exec "$compiler" build --offline -O3 ;;
+    test)
+        for opt in -O0 -O3; do
+            "$compiler" run --offline "$opt" tests/unit.jhp
+            "$compiler" build --offline "$opt"
+            python3 -B tests/terminal.py out/tui
+        done
+        ;;
+    *) echo 'usage: ./dev [build | test]' >&2; exit 2 ;;
+esac

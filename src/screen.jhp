@@ -1,0 +1,254 @@
+// Each frame owns its text. The previous frame survives for exactly
+// one diff, even when the caller reuses its text buffers.
+import "@std/arena.jhp" { Arena, arena, reset_arena, release, alloc, buffer, Buffer, append, push }
+import "@std/bytes.jhp" { length }
+import "@std/io.jhp" { write_all }
+import "unicode.jhp" { glyph }
+import "format.jhp" { string, number }
+
+pub const BOLD: i64 = 1 << 50
+pub const ITALIC: i64 = 1 << 51
+pub const UNDERLINE: i64 = 1 << 52
+pub const REVERSE: i64 = 1 << 53
+pub const DEFAULT: i64 = -1
+
+// Pack two optional 24-bit colors and independent attribute bits.
+pub fn style(fg: i64, bg: i64, flags: i64) -> i64 {
+    ((fg + 1) & 0x1ffffff) | (((bg + 1) & 0x1ffffff) << 25) | flags
+}
+
+struct Cell {
+    style: i64
+    offset: i64
+    bytes: i64
+    span: i64 // 0 for a blank, -1 for the second half of a wide glyph
+}
+
+pub struct Frame {
+    rows: i64
+    cols: i64
+    mem: *Arena
+    cells: *Cell
+    text: *Buffer
+    show_cursor: bool
+    cursor_x: i64
+    cursor_y: i64
+}
+
+pub struct Screen {
+    front: *Frame
+    back: *Frame
+    swap: *Arena
+    scratch: *Arena
+}
+
+pub fn init(d: *Screen) {
+    d.swap = arena()
+    d.scratch = arena()
+    d.front = null
+    d.back = null
+}
+
+pub fn destroy(d: *Screen) {
+    if d.swap != null { release(d.swap) }
+    if d.scratch != null { release(d.scratch) }
+    *d = zeroed(Screen)
+}
+
+pub fn invalidate(d: *Screen) { d.front = null }
+
+pub fn begin(d: *Screen, rows: i64, cols: i64) -> *Frame {
+    if rows < 1 || cols < 1 || rows > 4096 || cols > 4096 || rows * cols > 1048576 { return null }
+    let a = d.scratch
+    reset_arena(a)
+    let f = alloc(a, size_of(Frame)) as *Frame
+    f.rows = rows
+    f.cols = cols
+    f.mem = a
+    f.cells = alloc(a, rows * cols * size_of(Cell)) as *Cell
+    f.text = buffer(a)
+    d.back = f
+    f
+}
+
+pub fn cursor(f: *Frame, x: i64, y: i64) {
+    f.show_cursor = x >= 0 && y >= 0 && x < f.cols && y < f.rows
+    f.cursor_x = x
+    f.cursor_y = y
+}
+
+fn clear_cell(c: *Cell) {
+    if c.span == -1 {
+        c[-1].bytes = 0
+        c[-1].span = 0
+    } else if c.span == 2 { c[1].span = 0 }
+    c.bytes = 0
+    c.span = 0
+}
+
+pub fn fill(f: *Frame, x: i64, y: i64, w: i64, h: i64, color: i64) {
+    if w <= 0 || h <= 0 || x >= f.cols || y >= f.rows { return }
+    var row = y
+    if row < 0 { row = 0 }
+    while row < f.rows && row < y + h {
+        var col = x
+        if col < 0 { col = 0 }
+        while col < f.cols && col < x + w {
+            let c = f.cells + (row * f.cols + col)
+            if c.span != 0 { clear_cell(c) }
+            c.style = color
+            col += 1
+        }
+        row += 1
+    }
+}
+
+// Write a clipped horizontal slice. Never emit half a wide glyph.
+pub fn write(f: *Frame, x: i64, y: i64, limit: i64, s: *u8, n: i64, color: i64) -> i64 {
+    if y < 0 || y >= f.rows || limit <= 0 { return 0 }
+    var col = x
+    var p = 0
+    while p < n && col < f.cols && col - x < limit {
+        let g = glyph(s + p, n - p)
+        if col + g.cells > f.cols || col - x + g.cells > limit { break }
+        if col >= 0 {
+            let c = f.cells + (y * f.cols + col)
+            if c.span != 0 { clear_cell(c) }
+            if g.cells == 2 {
+                clear_cell(c + 1)
+                c[1].span = -1
+                c[1].style = color
+            }
+            c.style = color
+            if s[p] != ' ' || g.bytes > 1 {
+                c.offset = f.text.len
+                if g.safe { append(f.text, s + p, g.bytes) }
+                else { push(f.text, 63) }
+                c.bytes = f.text.len - c.offset
+                c.span = g.cells
+            }
+        }
+        col += g.cells
+        p += g.bytes
+    }
+    col - x
+}
+
+pub fn text(f: *Frame, x: i64, y: i64, s: *u8, color: i64) -> i64 {
+    write(f, x, y, f.cols - x, s, length(s), color)
+}
+
+pub fn box(f: *Frame, x: i64, y: i64, w: i64, h: i64, color: i64) {
+    if w < 2 || h < 2 { return }
+    var i = 1
+    while i < w - 1 && x + i < f.cols {
+        text(f, x + i, y, "─", color)
+        text(f, x + i, y + h - 1, "─", color)
+        i += 1
+    }
+    i = 1
+    while i < h - 1 && y + i < f.rows {
+        text(f, x, y + i, "│", color)
+        text(f, x + w - 1, y + i, "│", color)
+        i += 1
+    }
+    text(f, x, y, "╭", color)
+    text(f, x + w - 1, y, "╮", color)
+    text(f, x, y + h - 1, "╰", color)
+    text(f, x + w - 1, y + h - 1, "╯", color)
+}
+
+fn move(b: *Buffer, col: i64, row: i64) {
+    string(b, "\x1b[")
+    number(b, row + 1)
+    push(b, 59)
+    number(b, col + 1)
+    push(b, 72)
+}
+
+fn color_code(b: *Buffer, color: i64, code: *u8) {
+    if color == 0 { return }
+    let rgb = color - 1
+    string(b, code)
+    number(b, rgb >> 16)
+    push(b, 59)
+    number(b, (rgb >> 8) & 255)
+    push(b, 59)
+    number(b, rgb & 255)
+}
+
+fn attributes(b: *Buffer, color: i64) {
+    string(b, "\x1b[0")
+    if (color & BOLD) != 0 { string(b, ";1") }
+    if (color & ITALIC) != 0 { string(b, ";3") }
+    if (color & UNDERLINE) != 0 { string(b, ";4") }
+    if (color & REVERSE) != 0 { string(b, ";7") }
+    color_code(b, color & 0x1ffffff, ";38;2;")
+    color_code(b, (color >> 25) & 0x1ffffff, ";48;2;")
+    push(b, 109)
+}
+
+fn same(f: *Frame, prev: *Frame, pos: i64) -> bool {
+    let a = f.cells + pos
+    let b = prev.cells + pos
+    if a.style != b.style || a.span != b.span || a.bytes != b.bytes { return false }
+    var i = 0
+    while i < a.bytes {
+        if f.text.data[a.offset + i] != prev.text.data[b.offset + i] { return false }
+        i += 1
+    }
+    true
+}
+
+// Serialize changed runs only. Output is valid until the next encode.
+// Use invalidate if writing this byte stream fails.
+pub fn encode(d: *Screen) -> *Buffer {
+    let f = d.back
+    let prev = d.front
+    let out = buffer(f.mem)
+    let redraw = prev == null || f.rows != prev.rows || f.cols != prev.cols
+    var color = -1
+    var row = 0
+    while row < f.rows {
+        var col = 0
+        var next = -1
+        while col < f.cols {
+            let pos = row * f.cols + col
+            let c = f.cells + pos
+            if c.span != -1 && (redraw || !same(f, prev, pos)) {
+                if out.len == 0 { string(out, "\x1b[?25l") }
+                if next != col { move(out, col, row) }
+                if color != c.style {
+                    color = c.style
+                    attributes(out, color)
+                }
+                if c.bytes == 0 { push(out, 32) }
+                else { append(out, f.text.data + c.offset, c.bytes) }
+                next = col + 1
+                if c.span == 2 { next += 1 }
+            }
+            col += 1
+        }
+        row += 1
+    }
+    if out.len != 0 { string(out, "\x1b[0m") }
+    if f.show_cursor {
+        if out.len != 0 || !prev.show_cursor || f.cursor_x != prev.cursor_x || f.cursor_y != prev.cursor_y {
+            move(out, f.cursor_x, f.cursor_y)
+            string(out, "\x1b[?25h")
+        }
+    } else if out.len == 0 && prev.show_cursor { string(out, "\x1b[?25l") }
+    d.front = f
+    d.back = null
+    let old = d.swap
+    d.swap = d.scratch
+    d.scratch = old
+    out
+}
+
+pub fn present(d: *Screen, fd: i64) -> bool {
+    let b = encode(d)
+    if write_all(fd, b.data, b.len) { return true }
+    invalidate(d)
+    false
+}

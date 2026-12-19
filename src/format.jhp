@@ -1,0 +1,24 @@
+import "@std/arena.jhp" { Buffer, Arena, append, push, alloc }
+import "@std/bytes.jhp" { length }
+
+pub fn string(b: *Buffer, s: *u8) { append(b, s, length(s)) }
+
+pub fn number(b: *Buffer, n: i64) {
+    if n >= 10 { number(b, n / 10) }
+    push(b, 48 + n % 10)
+}
+
+pub fn decimal(a: *Arena, n: i64) -> *u8 {
+    let s = alloc(a, 22)
+    var at = 21
+    var rest = n
+    if rest > 0 { rest = -rest }
+    while true {
+        at -= 1
+        s[at] = (48 - rest % 10) as u8
+        rest = rest / 10
+        if rest == 0 { break }
+    }
+    if n < 0 { at -= 1; s[at] = '-' }
+    s + at
+}

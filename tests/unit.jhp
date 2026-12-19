@@ -1,0 +1,87 @@
+import "../tui.jhp" as ui
+import "@std/arena.jhp" { Buffer }
+import "@std/bytes.jhp" { length, equal }
+
+fn contains(b: *Buffer, needle: *u8) -> bool {
+    let n = length(needle)
+    var p = 0
+    while p + n <= b.len {
+        var j = 0
+        while j < n && needle[j] == b.data[p + j] { j += 1 }
+        if j == n { return true }
+        p += 1
+    }
+    false
+}
+
+fn unicode() -> i64 {
+    let s = "A한é👩‍💻🇰🇷"
+    if ui.width(s, length(s)) != 8 { return 1 }
+    var i = length(s)
+    var count = 0
+    while i > 0 {
+        let before = ui.previous(s, i)
+        if before + ui.glyph(s + before, i - before).bytes != i { return 2 }
+        i = before
+        count += 1
+    }
+    if count != 5 { return 3 }
+    if ui.scalar("\xc0\x80", 2) != -1 || ui.scalar("\xed\xa0\x80", 3) != -1 { return 4 }
+    if ui.glyph("\xf0\x9f", 2).safe || ui.glyph("\xc2\x9b", 2).safe { return 5 }
+    0
+}
+
+fn keys() -> i64 {
+    var k = zeroed(ui.Key)
+    var d = zeroed(ui.Decoder)
+    let seq = "\x1b[1;5D"
+    var i = 0
+    while i < 6 {
+        if ui.decode(&d, seq, i, false, &k) != 0 { return 10 }
+        i += 1
+    }
+    if ui.decode(&d, seq, 6, false, &k) != 6 || k.code != ui.LEFT || k.mods != ui.CTRL { return 11 }
+    if ui.decode(&d, "\x1b", 1, true, &k) != 1 || k.code != ui.ESCAPE { return 12 }
+    if ui.decode(&d, "한", 2, false, &k) != 0 { return 13 }
+    if ui.decode(&d, "한x", 4, false, &k) != 3 || k.code != 0xd55c { return 14 }
+    if ui.decode(&d, "\x1bx", 2, false, &k) != 2 || k.mods != ui.ALT || k.code != 120 { return 15 }
+    if ui.decode(&d, "\x1b[200~", 6, false, &k) != 6 || !d.pasting { return 16 }
+    if ui.decode(&d, "\x03a\x1b[20", 6, false, &k) != 2 || k.code != ui.PASTE { return 17 }
+    if ui.decode(&d, "\x1b[20", 4, true, &k) != 0 || !d.pasting { return 18 }
+    if ui.decode(&d, "\x1b[201~", 6, false, &k) != 6 || d.pasting { return 19 }
+    0
+}
+
+fn frames() -> i64 {
+    var d = zeroed(ui.Screen)
+    ui.init(&d)
+    if ui.begin(&d, 5, 0) != null || ui.begin(&d, 65535, 65535) != null { return 20 }
+    let ink = ui.style(0x010203, 0x040506, ui.BOLD)
+    var i = 0
+    while i < 3 {
+        let f = ui.begin(&d, 3, 8)
+        if !equal(ui.decimal(f.mem, -9223372036854775808), "-9223372036854775808") { return 21 }
+        ui.fill(f, -4, -1, 15, 5, ink)
+        ui.text(f, 1, 0, "한a", ink)
+        ui.text(f, 0, 2, "\x1b[2J", ink)
+        if ui.text(f, 7, 1, "글", ink) != 0 { return 22 }
+        if i == 2 { ui.text(f, 2, 0, "b", ink) }
+        ui.cursor(f, 4, 0)
+        let b = ui.encode(&d)
+        if i == 0 && (!contains(b, "한a") || contains(b, "\x1b[2J") ||
+            !contains(b, "38;2;1;2;3;48;2;4;5;6")) { return 23 }
+        if i == 1 && b.len != 0 { return 24 }
+        if i == 2 && (!contains(b, " b") || contains(b, "한") || contains(b, "[2J")) { return 25 }
+        i += 1
+    }
+    ui.destroy(&d)
+    0
+}
+
+fn main() -> i64 {
+    let a = unicode()
+    if a != 0 { return a }
+    let b = keys()
+    if b != 0 { return b }
+    frames()
+}

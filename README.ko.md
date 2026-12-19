@@ -1,0 +1,52 @@
+# tui
+
+[English](README.md) · [갤러리 소스](examples/gallery.jhp)
+
+jihoop으로 만든 리눅스 터미널 UI 라이브러리입니다. 키 입력과 붙여넣기를
+구분하고, 이전 화면과 비교해 바뀐 부분만 24비트 색상으로 그립니다.
+
+## 실행하기
+
+x86-64 또는 AArch64 리눅스와 UTF-8 터미널을 사용하세요.
+`@std/terminal.jhp`가 포함된 [jihoop 설치본](https://jihoop-lang.github.io/jihoop/#install)이
+필요합니다. 커밋 `03ab3e6`부터 지원하며 기존 v0.8.0 태그에는 없습니다.
+
+```sh
+git clone https://github.com/jihoop-lang/tui.git
+cd tui
+./dev
+out/tui
+```
+
+방향키로 색을 고르고 **q**로 종료합니다. 직접 빌드한 컴파일러를 쓰려면
+`JIHOOP`에 절대 경로를 지정하세요. `./dev test`는 Python 3과 가상 터미널을
+이용해 기본 빌드와 최적화 빌드를 검사합니다.
+
+## 내 프로그램에서 쓰기
+
+프로젝트에서 아래 명령을 실행하고 생성된 잠금 파일을 커밋하세요.
+
+```sh
+jihoop add tui git https://github.com/jihoop-lang/tui.git branch main
+```
+
+[작은 예제](README.md#draw-a-frame)는 한 줄을 그린 뒤 키 입력을 기다립니다.
+
+1. `import "@tui/tui.jhp" as ui`로 가져옵니다. 작업 스레드를 시작하기 전에
+   `ui.open`으로 터미널을 열고 모든 종료 경로에서 `ui.close`로 복원하세요.
+   자식 프로세스는 exec 전에 `ui.restore_signals`를 호출합니다.
+2. `ui.init`으로 화면을 준비합니다. 매 프레임마다 `ui.begin`이 반환한
+   화면에 `fill`, `text`, `write`, `box`, `cursor`를 사용하고 `ui.present`로
+   출력합니다. 좌표는 왼쪽 위가 (0, 0)이고 열, 행 순서입니다. 화면을 다 썼다면
+   `ui.destroy`를 호출하세요.
+3. `ui.read_key`는 이벤트가 있으면 1, 시간이 지나면 0, 오류 시 음수를
+   반환합니다. `RESIZE`에서 새 크기로 다시 그리고 `CLOSE`에서 종료합니다.
+   `key.text`는 다음 호출 전에 복사하세요. 붙여넣기는 `PASTE_BEGIN`과
+   `PASTE_END` 사이의 바이트를 모두 모은 뒤 UTF-8로 해석하세요.
+
+한글, 한자, 결합 악센트와 일부 이모지 시퀀스의 너비를 처리합니다.
+너비가 모호한 문자는 한 칸으로 그립니다. 터미널마다 결과가 다를 수 있습니다.
+탭과 줄바꿈 처리는 앱에서 담당합니다. 제어 문자와 잘못된 바이트는 물음표로
+표시합니다. SIGKILL이나 비정상 종료 시 설정을 복원할 수 없습니다.
+
+[Apache-2.0 라이선스](LICENSE)를 따릅니다.

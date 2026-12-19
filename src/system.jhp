@@ -1,0 +1,3 @@
+pub const SIGMASK: i64 = 14
+pub const SIGNALFD: i64 = 289
+pub const CLOCK: i64 = 228
