@@ -1,0 +1,53 @@
+import "pty.jhp" { master_fd, slave_fd, resize, modes, worker_pipe, launch, send_signal,
+                   finished, put_byte, close_fd, receive }
+
+pub fn until(fd, marker) {
+    let deadline = monotonic_ns() + 4000000000
+    var data = b""
+    while !(marker in data) {
+        let left = int((deadline - monotonic_ns()) / 1000000)
+        assert(left > 0, "terminal timeout")
+        let packet = receive(fd, left)
+        assert(packet >= 0, "missing terminal output")
+        let raw = to_bytes(packet, 8, "little")
+        data += raw[:raw[7]]
+    }
+    data
+}
+pub fn send(fd, data) {
+    for byte in data { assert(put_byte(fd, byte) == 1) }
+}
+// Run ./pty-program in a private fixture directory with an empty environment.
+// The callback receives master, slave, child PID and the optional wake pipe.
+pub fn session(cols, rows, interact, wake = false) {
+    let fd = master_fd()
+    let slave = slave_fd(fd)
+    assert(fd >= 0 && slave >= 0 && resize(slave, cols, rows) == 0)
+    let original = [modes(slave, i) for i in range(5)]
+    let pipe = worker_pipe()
+    assert(pipe >= 0)
+    let reader = pipe & 0xffffffff
+    let writer = pipe >> 32
+    let pid = launch(slave, if wake { reader } else { slave })
+    assert(pid > 0)
+    close_fd(reader)
+    try {
+        interact(fd, slave, pid, writer)
+        let deadline = monotonic_ns() + 4000000000
+        var status = finished(pid)
+        while status == -1 && monotonic_ns() < deadline {
+            sleep_ms(5)
+            status = finished(pid)
+        }
+        assert(status == 0, "child status {status}")
+        assert(original == [modes(slave, i) for i in range(5)])
+    } catch err {
+        if finished(pid) == -1 {
+            send_signal(pid, 9)
+            while finished(pid) == -1 { sleep_ms(1) }
+        }
+        for handle in [writer, slave, fd] { close_fd(handle) }
+        throw err
+    }
+    for handle in [writer, slave, fd] { close_fd(handle) }
+}

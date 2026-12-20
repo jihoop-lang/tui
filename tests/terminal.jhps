@@ -1,22 +1,6 @@
-import "pty.jhp" { master_fd, slave_fd, resize, modes, worker_pipe, launch, send_signal,
-                   finished, put_byte, close_fd, receive }
+import "../testing/terminal.jhps" { session, until, send }
+import "../testing/pty.jhp" { modes, resize, send_signal }
 
-fn until(fd, marker) {
-    let deadline = monotonic_ns() + 4000000000
-    var data = b""
-    while !(marker in data) {
-        let left = int((deadline - monotonic_ns()) / 1000000)
-        assert(left > 0, "terminal timeout")
-        let packet = receive(fd, left)
-        assert(packet >= 0, "missing terminal output")
-        let raw = to_bytes(packet, 8, "little")
-        data += raw[:raw[7]]
-    }
-    data
-}
-fn send(fd, data) {
-    for byte in data { assert(put_byte(fd, byte) == 1) }
-}
 fn gallery(fd, slave, pid, stop) {
     let initial = until(fd, b"jihoop-lang/tui")
     assert(b"한글" in initial && (modes(slave, 1) & (2 << 32)) == 0)
@@ -41,42 +25,18 @@ fn gallery(fd, slave, pid, stop) {
     if stop { assert(send_signal(pid, 15) == 0) } else { send(fd, b"q") }
     until(fd, b"\x1b[?1049l")
 }
-fn exercise(wake, stop) {
-    let fd = master_fd()
-    let slave = slave_fd(fd)
-    assert(fd >= 0 && slave >= 0 && resize(slave, 89, 29) == 0)
-    let original = [modes(slave, i) for i in range(5)]
-    let pipe = worker_pipe()
-    assert(pipe >= 0)
-    let reader = pipe & 0xffffffff
-    let writer = pipe >> 32
-    let pid = launch(slave, if wake { reader } else { slave }, wake)
-    assert(pid > 0)
-    close_fd(reader)
-    try {
-        if wake {
-            until(fd, b"asleep")
-            send(writer, b"*")
-        } else { gallery(fd, slave, pid, stop) }
-        let deadline = monotonic_ns() + 4000000000
-        var status = finished(pid)
-        while status == -1 && monotonic_ns() < deadline {
-            sleep_ms(5)
-            status = finished(pid)
-        }
-        assert(status == 0, "child status {status}")
-        assert(original == [modes(slave, i) for i in range(5)])
-    } catch err {
-        if finished(pid) == -1 {
-            send_signal(pid, 9)
-            while finished(pid) == -1 { sleep_ms(1) }
-        }
-        throw err
-    }
-    for handle in [writer, slave, fd] { close_fd(handle) }
+
+fn wake(fd, slave, pid, writer) {
+    until(fd, b"asleep")
+    send(writer, b"*")
 }
-assert(run(["out/tui", "--version"], {"timeout_ms": 4000}).stdout == "tui 0.1.0\n")
-exercise(true, false)
-exercise(false, false)
-exercise(false, true)
+
+assert(run([args[0] + "/tui", "--version"], {"timeout_ms": 4000}).stdout == "tui 0.1.0\n")
+assert(run(["ln", "-s", args[0] + "/wake", "pty-program"]).status == 0)
+session(89, 29, wake, true)
+unlink("pty-program")
+assert(run(["ln", "-s", args[0] + "/tui", "pty-program"]).status == 0)
+for stop in [false, true] {
+    session(89, 29, fn(fd, slave, pid, writer) { gallery(fd, slave, pid, stop) })
+}
 println("Version, PTY wake, compact labels, resize, paste, diff rendering, quit and SIGTERM passed")

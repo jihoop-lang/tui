@@ -26,12 +26,12 @@ pub fn worker_pipe() -> i64 {
     pair
 }
 struct Args { name: *u8, end: *u8 }
-pub fn launch(slave: i64, err: i64, wake: bool) -> i64 {
+pub fn launch(slave: i64, err: i64) -> i64 {
     let pid = os_fork()
     if pid != 0 { return pid }
     if os_dup(slave, 0) < 0 || os_dup(slave, 1) < 0 || os_dup(err, 2) < 0 { os_exit(126) }
     var args = zeroed(Args)
-    args.name = if wake { "out/wake" } else { "out/tui" }
+    args.name = "./pty-program"
     syscall(LINUX_NR_EXECVE, args.name, &args, 0)
     os_exit(127)
     127
