@@ -1,5 +1,7 @@
 # tui 0.1.0
 
+[The Jihoop Project](https://jihoop-lang.github.io/) · [Contributing](https://github.com/jihoop-lang/.github/blob/main/CONTRIBUTING.md)
+
 [한국어](README.ko.md) · [Gallery source](examples/gallery.jhp) · [jihoop](https://github.com/jihoop-lang/jihoop)
 
 A small terminal UI library written in jihoop. It owns the alternate

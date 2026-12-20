@@ -1,5 +1,7 @@
 # tui 0.1.0
 
+[Jihoop 프로젝트](https://jihoop-lang.github.io/ko/) · [기여 안내](https://github.com/jihoop-lang/.github/blob/main/CONTRIBUTING.ko.md)
+
 [English](README.md) · [갤러리 소스](examples/gallery.jhp)
 
 jihoop으로 만든 리눅스 터미널 UI 라이브러리입니다. 키 입력과 붙여넣기를
