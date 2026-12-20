@@ -21,7 +21,7 @@ out/tui
 **←**와 **→** 또는 **Shift+Tab**과 **Tab**으로 색을 고르고 **q**로 종료합니다.
 터미널을 24 × 13까지 줄이면 긴 이름이 자동으로 줄어듭니다.
 `./dev`는 `JIHOOP`에 지정한 컴파일러의 절대 경로, `../jihoop/out/jihoop`,
-`PATH`의 `jihoop` 순서로 찾습니다. `./dev test`는 Python 3과 가상 터미널을
+`PATH`의 `jihoop` 순서로 찾습니다. `./dev test`는 [Jihoop Script](https://github.com/jihoop-lang/jihoop-script)와 가상 터미널을
 이용해 `-O0`과 `-O3`에서 검사합니다.
 
 ## 내 프로그램에서 쓰기

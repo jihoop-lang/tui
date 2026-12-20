@@ -10,6 +10,10 @@ if [ -z "$compiler" ]; then
     fi
 fi
 mkdir -p out
+script=${JIHOOP_SCRIPT:-jihoop-script}
+if [ -z "${JIHOOP_SCRIPT:-}" ] && [ -x ../jihoop-script/out/jihoop-script ]; then
+    script=../jihoop-script/out/jihoop-script
+fi
 case ${1:-build} in
     build) exec "$compiler" build --offline -O3 ;;
     test)
@@ -17,7 +21,7 @@ case ${1:-build} in
             "$compiler" run --offline "$opt" tests/unit.jhp
             "$compiler" build --offline "$opt"
             "$compiler" build --offline "$opt" tests/wake.jhp -o out/wake
-            python3 -B tests/terminal.py out/tui
+            "$script" tests/terminal.jhps
         done
         ;;
     *) echo 'usage: ./dev [build | test]' >&2; exit 2 ;;

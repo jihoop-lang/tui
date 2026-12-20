@@ -1,0 +1,60 @@
+// Linux PTY primitives for Script tests. All extra descriptors close on exec.
+import libjihoop.linux *
+import libjihoop.numbers *
+import "pipe.jhp" { PIPE2 }
+
+pub fn master_fd() -> i64 {
+    let fd = syscall(LINUX_NR_OPENAT, -100, "/dev/ptmx", 0x80102)
+    var lock = 0
+    if fd < 0 || syscall(LINUX_NR_IOCTL, fd, 0x40045431, &lock) < 0 { return -1 }
+    fd
+}
+pub fn slave_fd(fd: i64) -> i64 { syscall(LINUX_NR_IOCTL, fd, 0x5441, 0x80102) }
+pub fn resize(fd: i64, cols: i64, rows: i64) -> i64 {
+    var size = rows | (cols << 16)
+    syscall(LINUX_NR_IOCTL, fd, 0x5414, &size)
+}
+struct Termios { a: i64, b: i64, c: i64, d: i64, e: i64 }
+pub fn modes(fd: i64, index: i64) -> i64 {
+    var data = zeroed(Termios)
+    if index < 0 || index >= 5 || syscall(LINUX_NR_IOCTL, fd, 0x5401, &data) != 0 { return -1 }
+    ((&data) as *i64)[index]
+}
+pub fn worker_pipe() -> i64 {
+    var pair = 0
+    if syscall(PIPE2, &pair, 0x80000) != 0 { return -1 }
+    pair
+}
+struct Args { name: *u8, end: *u8 }
+pub fn launch(slave: i64, err: i64, wake: bool) -> i64 {
+    let pid = os_fork()
+    if pid != 0 { return pid }
+    if os_dup(slave, 0) < 0 || os_dup(slave, 1) < 0 || os_dup(err, 2) < 0 { os_exit(126) }
+    var args = zeroed(Args)
+    args.name = if wake { "out/wake" } else { "out/tui" }
+    syscall(LINUX_NR_EXECVE, args.name, &args, 0)
+    os_exit(127)
+    127
+}
+pub fn send_signal(pid: i64, sig: i64) -> i64 {
+    if pid <= 0 { return -1 }
+    syscall(LINUX_NR_KILL, pid, sig)
+}
+pub fn finished(pid: i64) -> i64 {
+    var status = 0
+    let result = syscall(LINUX_NR_WAIT4, pid, &status, 1)
+    if result == 0 { return -1 }
+    if result != pid { return -2 }
+    status
+}
+pub fn put_byte(fd: i64, byte: i64) -> i64 { var value = byte; os_write(fd, (&value) as *u8, 1) }
+pub fn close_fd(fd: i64) { os_close(fd) }
+// Return up to seven bytes and store their length in the high byte.
+pub fn receive(fd: i64, timeout: i64) -> i64 {
+    var poll = fd | (1 << 32)
+    if os_poll(&poll, 1, timeout) <= 0 { return -1 }
+    var data = 0
+    let n = os_read(fd, (&data) as *u8, 7)
+    if n <= 0 { return -1 }
+    data | (n << 56)
+}

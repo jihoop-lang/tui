@@ -24,7 +24,7 @@ Select a color with **←** and **→** or **Shift+Tab** and **Tab**. Resize
 the terminal down to 24 × 13 to see labels shorten. Quit with **q**.
 `./dev` uses `JIHOOP` if set to an absolute compiler path, then checks
 `../jihoop/out/jihoop` and finally `jihoop` on PATH. `./dev test` runs
-unit and PTY tests with Python 3 at `-O0` and `-O3`.
+unit and PTY tests with [Jihoop Script](https://github.com/jihoop-lang/jihoop-script) at `-O0` and `-O3`.
 
 ## Draw a frame
 
