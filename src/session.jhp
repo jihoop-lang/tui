@@ -4,12 +4,12 @@ import std {
     io { write_all }
     bytes { length, copy_bytes }
 }
-import libjihoop.linux { os_read, os_poll, os_close }
+import libjihoop.linux { os_read, os_close, PollFd, poll_fd, poll_events, os_poll_fds, POLLIN }
 import "input.jhp" { Key, Decoder, decode, CLOSE, RESIZE, WAKE }
 import libjihoop.numbers { LINUX_NR_RT_SIGPROCMASK, LINUX_NR_SIGNALFD4 }
 pub import libjihoop.linux { os_millis as millis }
 
-struct Poll { input: i64, signals: i64, wake: i64 }
+struct Poll { input: PollFd, signals: PollFd, wake: PollFd }
 const CAPACITY: i64 = 8192
 const SET_MASK: i64 = 2
 // HUP, INT, QUIT, PIPE, TERM and WINCH. Read them in the event loop.
@@ -108,18 +108,19 @@ pub fn read_event(t: *Session, wait: i64, wake_fd: i64, k: *Key) -> i64 {
                 if timeout < 0 || timeout > t.deadline - now { timeout = t.deadline - now }
             }
         }
-        var fds = zeroed(Poll)
-        fds.input = 1 << 32
-        fds.signals = t.signals | (1 << 32)
-        fds.wake = (wake_fd & 0xffffffff) | (1 << 32)
-        let rc = os_poll((&fds) as *i64, 3, timeout)
+        var fds = Poll {
+            input: poll_fd(0, POLLIN)
+            signals: poll_fd(t.signals, POLLIN)
+            wake: poll_fd(wake_fd, POLLIN)
+        }
+        let rc = os_poll_fds(&fds.input, 3, timeout)
         if rc == -4 { continue }
         if rc < 0 { return rc }
         if rc == 0 {
             if wait >= 0 && millis() >= until { return 0 }
             continue
         }
-        if (fds.signals >> 48) != 0 {
+        if poll_events(fds.signals) != 0 {
             let n = os_read(t.signals, t.event, 128)
             if n == -4 || n == -11 { continue }
             if n != 128 { return -5 }
@@ -130,7 +131,7 @@ pub fn read_event(t: *Session, wait: i64, wake_fd: i64, k: *Key) -> i64 {
             } else { k.code = CLOSE }
             return 1
         }
-        if (fds.wake >> 48) != 0 {
+        if poll_events(fds.wake) != 0 {
             *k = zeroed(Key)
             k.code = WAKE
             return 1
