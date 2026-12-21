@@ -32,12 +32,18 @@ out/tui
 실행한 뒤 `take(b"ready")`로 표시까지 읽으세요. 표시 뒤의 바이트는 다음
 호출에 사용합니다. `pipe_ends()`는 읽기와 쓰기 순서로 파일 번호를 반환합니다.
 
-`session(cols, rows, interact)`는 `./pty-program`을 실행하고 터미널 복구를
-확인합니다. 세션을 직접 구성할 때는 `@std/testing.jhps`에서 `with_cleanup`을
+`session(cols, rows, interact, argv=["./tool", "a b"])`는 명령을 실행하고
+터미널 복구를 확인합니다. 실행 파일 경로와 인자 목록을 주고 필요하면 `env`와
+`cwd`를 지정하세요. 기본값은 빈 환경에서 `./pty-program`을 실행하는 것입니다.
+Script의 `CString`과 `Argv`를 통해 셸을 거치지 않고 `execve`에 인자를 넘깁니다.
+
+세션을 직접 구성할 때는 `@std/testing.jhps`에서 `with_cleanup`을
 가져오세요. 콜백 안에서 `terminal_pair(defer, cols, rows)`를 호출하면 마스터와
-슬레이브, 슬레이브를 미리 닫는 함수를 받습니다. `track_child(defer, pid)`로
-정리할 자식 프로세스를 등록합니다. 파이프를 쓸 때는 `piped_child(defer)`가
+슬레이브, 슬레이브를 미리 닫는 함수를 받습니다.
+`start_child(defer, argv, slave, slave, slave, controlling=true)`는
+세션 리더를 시작하고 PID를 반환합니다. 파이프를 쓸 때는 `piped_child(defer, argv)`가
 프로그램을 실행하고 PID와 읽기, 쓰기 파일 번호, EOF를 보내는 함수를 반환합니다.
+`diagnostic=true`를 주면 표준 출력을 버리고 표준 오류를 읽습니다.
 `wait_child(pid)`는 원시 대기 상태를 반환합니다. 콜백이 실패해도 자식 프로세스를
 회수하고 열린 파일을 닫습니다.
 

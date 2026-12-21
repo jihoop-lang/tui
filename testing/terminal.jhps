@@ -1,6 +1,6 @@
 import "@std/testing.jhps" { with_cleanup }
-import "pty.jhp" { master_fd, slave_fd, resize, modes, worker_pipe, launch, send_signal,
-                   finished, close_fd, spawn_piped }
+import "pty.jhp" { master_fd, slave_fd, resize, modes, worker_pipe, spawn, send_signal,
+                   finished, close_fd }
 
 pub fn pipe_ends() {
     let pipe = worker_pipe()
@@ -62,7 +62,16 @@ fn stop_child(pid) {
     }
 }
 
-pub fn track_child(defer: fn, pid: int) -> int {
+pub fn start_child(defer: fn, argv: list, input: int, output: int, err: int = 2,
+                   env: dict = {}, cwd: str = ".", controlling: bool = false) -> int {
+    assert(len(argv) > 0 && argv[0] != "" && cwd != "", "missing program or working directory")
+    let entries = []
+    for key, value in env.items() {
+        assert(type(key) == "str" && key != "" && !("=" in key) && type(value) == "str",
+               "invalid child environment")
+        entries.push(key + "=" + value)
+    }
+    let pid = spawn(argv, entries, cwd, input, output, err, controlling)
     assert(pid > 0, "cannot start terminal child")
     defer(stop_child, pid)
     pid
@@ -80,31 +89,34 @@ pub fn terminal_pair(defer: fn, cols: int, rows: int) {
     [master, slave, close_slave]
 }
 
-// Launch ./pty-program with a pipe in each direction. The caller can close
-// the input early to send EOF, then wait for the final output and status.
-pub fn piped_child(defer: fn) {
+// The caller can close the input early to send EOF and read the final
+// output. In diagnostic mode the pipe receives stderr and stdout is discarded.
+pub fn piped_child(defer: fn, argv: list = ["./pty-program"], env: dict = {},
+                   cwd: str = ".", diagnostic: bool = false) {
     let child_input, writer = pipe_ends()
     let close_input = defer(close_fd, child_input)
     let close_writer = defer(close_fd, writer)
     let reader, child_output = pipe_ends()
     defer(close_fd, reader)
     let close_output = defer(close_fd, child_output)
-    let pid = track_child(defer, spawn_piped(child_input, child_output))
+    let pid = start_child(defer, argv, child_input, if diagnostic { -1 } else { child_output },
+                          if diagnostic { child_output } else { 2 }, env, cwd)
     close_input()
     close_output()
     [pid, reader, writer, close_writer]
 }
 
-// Run ./pty-program in a private fixture directory with an empty environment.
+// Default to ./pty-program with an empty environment for existing fixtures.
 // The callback receives master, slave, child PID and the optional wake pipe.
-pub fn session(cols, rows, interact, wake = false) {
+pub fn session(cols, rows, interact, wake = false, argv: list = ["./pty-program"],
+               env: dict = {}, cwd: str = ".") {
     with_cleanup(fn(defer) {
         let fd, slave, _ = terminal_pair(defer, cols, rows)
         let original = [modes(slave, i) for i in range(5)]
         let reader, writer = pipe_ends()
         let close_reader = defer(close_fd, reader)
         defer(close_fd, writer)
-        let pid = track_child(defer, launch(slave, if wake { reader } else { slave }))
+        let pid = start_child(defer, argv, slave, slave, if wake { reader } else { slave }, env, cwd)
         close_reader()
         interact(fd, slave, pid, writer)
         let status = wait_child(pid)

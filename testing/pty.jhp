@@ -1,6 +1,7 @@
 // Linux PTY primitives for Script tests. All extra descriptors close on exec.
 import libjihoop.linux *
 import libjihoop.numbers *
+import "@std/script/ffi.jhp" { CString, Argv }
 
 pub fn master_fd() -> i64 {
     let fd = syscall(LINUX_NR_OPENAT, -100, "/dev/ptmx", 0x80102)
@@ -25,19 +26,23 @@ pub fn worker_pipe() -> Pipe {
     os_pipe(&pair)
     pair
 }
-struct Args { name: *u8, end: *u8 }
-pub fn launch(slave: i64, err: i64) -> i64 {
+// Script validates and copies the two null-terminated vectors before we
+// fork. All test commands are explicit paths, with no shell or PATH lookup.
+pub fn spawn(argv: Argv, env: Argv, dir: CString, input: i64, output: i64,
+        err: i64, controlling: bool) -> i64 {
+    if argv.len == 0 || argv.data[0][0] == 0 || dir.len == 0 { return -1 }
     let pid = os_fork()
     if pid != 0 { return pid }
-    execute(slave, slave, err)
-    127
-}
-fn execute(input: i64, output: i64, err: i64) {
-    if os_dup(input, 0) < 0 || os_dup(output, 1) < 0 || (err != 2 && os_dup(err, 2) < 0) { os_exit(126) }
-    var args = zeroed(Args)
-    args.name = "./pty-program"
-    syscall(LINUX_NR_EXECVE, args.name, &args, 0)
+    if controlling {
+        if syscall(LINUX_NR_SETSID) < 0 || syscall(LINUX_NR_IOCTL, input, 0x540e, 0) < 0 { os_exit(125) }
+    }
+    var out = output
+    if out < 0 { out = syscall(LINUX_NR_OPENAT, -100, "/dev/null", 0x80001, 0) }
+    if os_dup(input, 0) < 0 || os_dup(out, 1) < 0 || (err != 2 && os_dup(err, 2) < 0) { os_exit(126) }
+    if syscall(LINUX_NR_CHDIR, dir.data) < 0 { os_exit(126) }
+    syscall(LINUX_NR_EXECVE, argv.data[0], argv.data, env.data)
     os_exit(127)
+    127
 }
 pub fn send_signal(pid: i64, sig: i64) -> i64 {
     if pid <= 0 { return -1 }
@@ -54,22 +59,8 @@ pub fn finished(pid: i64) -> i64 {
 }
 pub fn close_fd(fd: i64) { os_close(fd) }
 
-// Start a session leader for job-control tests. The master remains in the parent.
-pub fn controlling(slave: i64) -> i64 {
-    let pid = os_fork()
-    if pid != 0 { return pid }
-    if syscall(LINUX_NR_SETSID) < 0 || syscall(LINUX_NR_IOCTL, slave, 0x540e, 0) < 0 { os_exit(125) }
-    execute(slave, slave, slave)
-    127
-}
 pub fn foreground_group(master: i64) -> i64 {
     var group = 0
     if syscall(LINUX_NR_IOCTL, master, 0x540f, &group) < 0 { return -1 }
     group
-}
-pub fn spawn_piped(input: i64, output: i64) -> i64 {
-    let pid = os_fork()
-    if pid != 0 { return pid }
-    execute(input, output, 2)
-    127
 }

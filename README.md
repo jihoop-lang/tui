@@ -35,13 +35,20 @@ once per connection, then call `take(b"ready")` to read through a marker.
 The next call starts with the remaining bytes. `pipe_ends()` returns the
 read and write descriptors in that order.
 
-`session(cols, rows, interact)` runs `./pty-program` and checks that it
-restores the terminal. For custom sessions, import `with_cleanup` from
+`session(cols, rows, interact, argv=["./tool", "a b"])` runs a command and
+checks that it restores the terminal. Supply an explicit executable path,
+a list of arguments and optional `env` and `cwd` values. The default command
+is `./pty-program` with an empty environment. Arguments go directly to
+`execve` through Script's `CString` and `Argv` types. No shell is involved.
+
+For custom sessions, import `with_cleanup` from
 `@std/testing.jhps`. Inside its callback, `terminal_pair(defer, cols, rows)`
 returns the master, slave and a function to close the slave early.
-`track_child(defer, pid)` registers a child for cleanup. For pipes,
-`piped_child(defer)` starts the program and returns the PID, reader, writer
-and a function to send EOF. `wait_child(pid)` returns the raw wait status.
+`start_child(defer, argv, slave, slave, slave, controlling=true)` starts a
+session leader and returns its PID. For pipes, `piped_child(defer, argv)`
+returns the PID, reader, writer and a function to send EOF. Pass
+`diagnostic=true` to read stderr and discard stdout.
+`wait_child(pid)` returns the raw wait status.
 If the callback fails, cleanup reaps the child and closes the descriptors.
 
 ## Draw a frame

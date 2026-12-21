@@ -1,5 +1,5 @@
-import "@std/testing.jhps" { run_checked }
-import "../testing/terminal.jhps" { session, frame_reader, pipe_ends, send }
+import "@std/testing.jhps" { run_checked, with_cleanup }
+import "../testing/terminal.jhps" { session, frame_reader, pipe_ends, piped_child, wait_child, send }
 import "../testing/pty.jhp" { modes, resize, send_signal, close_fd, finished }
 
 // A timeout differs from EOF. A single packet can contain two markers
@@ -20,6 +20,26 @@ fn buffered_input() {
     close_fd(input)
 }
 buffered_input()
+
+// Every argument is a separate value, including empty strings and shell syntax.
+fn capture(argv, env = {}, cwd = ".", diagnostic = false) {
+    with_cleanup(fn(defer) {
+        let pid, reader, writer, close_writer = piped_child(defer, argv, env, cwd, diagnostic)
+        close_writer()
+        let status = wait_child(pid)
+        [status, read_fd(reader, 4096, 1000)]
+    })
+}
+let word = "한 글\n'$(echo bad)'*"
+assert(capture(["/usr/bin/printf", "<%s>", "", word]) == [0, bytes("<><" + word + ">")])
+assert(capture(["/usr/bin/env"], {"KEY": word}) == [0, bytes("KEY=" + word + "\n")])
+assert(capture(["/bin/pwd"], cwd="/") == [0, b"/\n"])
+assert(capture(["/bin/sh", "-c", "echo out; echo err >&2"], diagnostic=true) == [0, b"err\n"])
+assert(capture(["./missing"]) == [127 << 8, b""])
+let handles = len(listdir("/proc/self/fd"))
+assert(try { capture(["/bin/pwd", "a\0b"]); false } catch e { "NUL" in e.message })
+assert(try { capture(["/bin/pwd"], {"a=b":"v"}); false } catch e { "environment" in e.message })
+assert(len(listdir("/proc/self/fd")) == handles)
 
 fn gallery(fd, slave, pid, stop) {
     let until = frame_reader(fd)
@@ -60,19 +80,17 @@ fn interrupted_session() {
         frame_reader(fd)(b"asleep")
         throw "failure from callback"
     }
-    let problem = try { session(89, 29, interrupted, true) } catch e { e }
+    let problem = try { session(89, 29, interrupted, true, [args[0] + "/wake"]) } catch e { e }
     assert(problem.message == "failure from callback" && problem.file.ends_with("terminal.jhps"))
     assert(child > 0 && finished(child) == -2)
     assert(len(listdir("/proc/self/fd")) == before)
 }
 
 run_checked([args[0] + "/tui", "--version"], {"timeout_ms": 4000}, stdout="tui 0.1.0\n")
-run_checked(["ln", "-s", args[0] + "/wake", "pty-program"])
-session(89, 29, wake, true)
+session(89, 29, wake, true, [args[0] + "/wake"])
 interrupted_session()
-unlink("pty-program")
-run_checked(["ln", "-s", args[0] + "/tui", "pty-program"])
 for stop in [false, true] {
-    session(89, 29, fn(fd, slave, pid, writer) { gallery(fd, slave, pid, stop) })
+    session(89, 29, fn(fd, slave, pid, writer) { gallery(fd, slave, pid, stop) },
+            argv=[args[0] + "/tui"])
 }
 println("Version, PTY wake, compact labels, resize, paste, diff rendering, quit and SIGTERM passed")
