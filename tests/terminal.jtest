@@ -1,0 +1,146 @@
+group pipes "Binary frame reads and child processes" {
+    before {
+        prelude `
+            import "@std/testing.jhps" { run_checked, with_cleanup }
+            import "testing/terminal.jhps" { session, frame_reader, pipe_ends, piped_child, wait_child, send }
+            import "testing/pty.jhp" { modes, resize, send_signal, close_fd, finished }
+            // Every argument is a separate value, including empty strings and shell syntax.
+            fn capture(argv, env = {}, cwd = ".", diagnostic = false) {
+                with_cleanup(fn(defer) {
+                    let pid, reader, writer, close_writer = piped_child(defer, argv, env, cwd, diagnostic)
+                    close_writer()
+                    let status = wait_child(pid)
+                    [status, read_fd(reader, 4096, 1000)]
+                })
+            }
+            let word = "한 글\n'$(echo bad)'*"
+        `
+    }
+    test framing "Keep partial markers across reads and distinguish timeout from EOF" {
+        script `
+            // A timeout differs from EOF. A single packet can contain two markers
+            // and the beginning of the next one.
+            fn buffered_input() {
+                let input, output = pipe_ends()
+                assert(read_fd(input, 10, 0) == null)
+                assert(try { frame_reader(input, 0)(b"x"); false } catch e { "timeout" in e.message })
+                let read = frame_reader(input)
+                send(output, b"\xff\0ENDsecondENDthirdEN")
+                assert(read(b"END") == b"\xff\0END")
+                assert(read(b"END") == b"secondEND")
+                send(output, b"D")
+                close_fd(output)
+                assert(read(b"END") == b"thirdEND")
+                assert(read_fd(input, 1, 1000) == b"")
+                assert(try { read(b"x"); false } catch e { "end of stream" in e.message })
+                close_fd(input)
+            }
+            buffered_input()
+        `
+    }
+    test argv "Pass empty strings, Hangul, a newline and shell syntax as literal arguments" {
+        script `assert(capture(["/usr/bin/printf", "<%s>", "", word]) == [0, bytes("<><" + word + ">")])`
+    }
+    test environment "Pass an explicit environment and working directory" {
+        script `
+            assert(capture(["/usr/bin/env"], {"KEY": word}) == [0, bytes("KEY=" + word + "\n")])
+            assert(capture(["/bin/pwd"], cwd="/") == [0, b"/\n"])
+        `
+    }
+    test diagnostics "Capture stderr separately and report a missing executable" {
+        script `
+            assert(capture(["/bin/sh", "-c", "echo out; echo err >&2"], diagnostic=true) == [0, b"err\n"])
+            assert(capture(["./missing"]) == [127 << 8, b""])
+        `
+    }
+    test invalid "Reject NUL and invalid keys without leaking file descriptors" {
+        script `
+            let handles = len(listdir("/proc/self/fd"))
+            assert(try { capture(["/bin/pwd", "a\0b"]); false } catch e { "NUL" in e.message })
+            assert(try { capture(["/bin/pwd"], {"a=b":"v"}); false } catch e { "environment" in e.message })
+            assert(len(listdir("/proc/self/fd")) == handles)
+        `
+    }
+}
+
+group terminal "Real PTY sessions and terminal restoration" {
+    matrix "-O0" "-O3"
+    before {
+        prelude `
+            import "testing/terminal.jhps" { session, frame_reader, pipe_ends, piped_child, wait_child, send }
+            import "testing/pty.jhp" { modes, resize, send_signal, close_fd, finished }
+            fn gallery(fd, slave, pid, stop) {
+                let until = frame_reader(fd)
+                let initial = until(b"jihoop-lang/tui")
+                assert(b"한글" in initial && (modes(slave, 1) & (2 << 32)) == 0)
+                send(fd, b"\x1b[")
+                send(fd, b"C")
+                let changed = until(b"Apricot")
+                assert(len(changed) < len(initial) && !(b"Hello" in changed))
+                assert(resize(slave, 24, 13) == 0 && send_signal(pid, 28) == 0)
+                let compact = until(b"q Quit")
+                assert(b"한글" in compact && b"Apri…" in compact && !(b"Apricot" in compact))
+                send(fd, b"\x1b[Z")
+                until(b"Mint")
+                send(fd, b"\t")
+                until(b"Apri…")
+                assert(resize(slave, 36, 10) == 0 && send_signal(pid, 28) == 0)
+                until(b"Enlarge")
+                assert(resize(slave, 92, 20) == 0 && send_signal(pid, 28) == 0)
+                until(b"jihoop-lang/tui")
+                send(fd, b"\x1b[200~q\x03\x1b[20")
+                send(fd, b"1~\x1b[D")
+                until(b"Mint")
+                if stop { assert(send_signal(pid, 15) == 0) } else { send(fd, b"q") }
+                until(b"\x1b[?1049l")
+            }
+        `
+    }
+    test wake "Wake a blocking session from a worker pipe" {
+        exec "${jihoop}" "build" "--offline" "${variant}" "tests/wake.jhp" "-o" "${tmp}/wake"
+        script `
+            fn wake(fd, slave, pid, writer) {
+                frame_reader(fd)(b"asleep")
+                send(writer, b"*")
+            }
+            session(89, 29, wake, true, [args[0]], cwd=env("JBUILD_TMP"))
+        ` "${tmp}/wake"
+    }
+    test cleanup "Restore modes, close descriptors and reap the child after a callback error" {
+        exec "${jihoop}" "build" "--offline" "${variant}" "tests/wake.jhp" "-o" "${tmp}/wake"
+        script `
+            fn interrupted_session() {
+                let before = len(listdir("/proc/self/fd"))
+                var child = -1
+                fn interrupted(fd, slave, pid, writer) {
+                    child = pid
+                    frame_reader(fd)(b"asleep")
+                    throw "failure from callback"
+                }
+                let problem = try { session(89, 29, interrupted, true, [args[0]], cwd=env("JBUILD_TMP")) } catch e { e }
+                assert(problem.message == "failure from callback" && problem.file == "<command>")
+                assert(child > 0 && finished(child) == -2)
+                assert(len(listdir("/proc/self/fd")) == before)
+            }
+            interrupted_session()
+        ` "${tmp}/wake"
+    }
+    test version "Print the gallery version without requiring a terminal" {
+        exec "${jihoop}" "build" "--offline" "${variant}" "-o" "${tmp}/tui"
+        exec "${tmp}/tui" "--version" stdout "tui 0.1.0\n" stderr "" timeout 4
+    }
+    test gallery "Resize, paste, tab through colors, redraw changed cells and quit with q" {
+        exec "${jihoop}" "build" "--offline" "${variant}" "-o" "${tmp}/tui"
+        script `
+            session(89, 29, fn(fd, slave, pid, writer) { gallery(fd, slave, pid, false) },
+                    argv=[args[0]], cwd=env("JBUILD_TMP"))
+        ` "${tmp}/tui" timeout 20
+    }
+    test signal "Restore the terminal after resizing, pasting and receiving SIGTERM" {
+        exec "${jihoop}" "build" "--offline" "${variant}" "-o" "${tmp}/tui"
+        script `
+            session(89, 29, fn(fd, slave, pid, writer) { gallery(fd, slave, pid, true) },
+                    argv=[args[0]], cwd=env("JBUILD_TMP"))
+        ` "${tmp}/tui" timeout 20
+    }
+}

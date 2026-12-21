@@ -15,19 +15,25 @@ Use x86-64 or AArch64 Linux, a UTF-8 terminal and
 [jihoop built from source](https://github.com/jihoop-lang/jihoop) with its matching standard library.
 This checkout uses `alloc_array` and passes `u8` values to `i64` parameters.
 
+Use [jbuild](https://github.com/jihoop-lang/jbuild) for builds and tests.
+
 ```sh
 git clone https://github.com/jihoop-lang/tui.git
 cd tui
-./dev
+jbuild build
 out/tui --version
 out/tui
 ```
 
 Select a color with **←** and **→** or **Shift+Tab** and **Tab**. Resize
 the terminal down to 24 × 13 to see labels shorten. Quit with **q**.
-`./dev` uses `JIHOOP` if set to an absolute compiler path, then checks
-`../jihoop/out/jihoop` and finally `jihoop` on PATH. `./dev test` runs
+jbuild uses `JIHOOP` if set to an absolute compiler path, then checks
+`../jihoop/out/jihoop` and finally `jihoop` on PATH. `jbuild test` runs
 unit and PTY tests with [Jihoop Script](https://github.com/jihoop-lang/jihoop-script) at `-O0` and `-O3`.
+
+Use `jbuild test --list` to see every case and its location in the [test plan](build.jbuild).
+Read the setup and expectations with `jbuild test --show unit/unicode`.
+Run `jbuild test unit/unicode` for just that case or `jbuild test unit` for the group.
 
 The [terminal test helpers](testing/terminal.jhps) use a Script runtime with
 record results, `read_fd` and `write_fd`. Create `let take = frame_reader(fd)`

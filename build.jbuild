@@ -1,0 +1,15 @@
+build {
+    exec "${jihoop}" "build" "--offline" "-O3"
+}
+
+group unit "Terminal layout, input and rendering" {
+    matrix "-O0" "-O3"
+    each { native "tests/unit.jhp" "${source}" "${variant}" expect }
+
+    case unicode "Keep combining marks, emoji sequences and flags intact" "unicode"
+    case keys "Decode keys, partial escape sequences and bracketed paste" "keys"
+    case frames "Emit only changed cells and clear wide glyphs" "frames"
+    case labels "Clip and align labels without cutting a grapheme" "labels"
+}
+
+include "tests/terminal.jtest"

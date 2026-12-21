@@ -13,19 +13,25 @@ x86-64 또는 AArch64 리눅스와 UTF-8 터미널에서
 [jihoop 소스 트리](https://github.com/jihoop-lang/jihoop)에서 빌드한 컴파일러와 그 표준 라이브러리를 사용하세요.
 이 버전은 `alloc_array`와 `u8` 값을 `i64` 인자에 전달하는 기능을 사용합니다.
 
+빌드와 테스트에 [jbuild](https://github.com/jihoop-lang/jbuild)를 사용합니다.
+
 ```sh
 git clone https://github.com/jihoop-lang/tui.git
 cd tui
-./dev
+jbuild build
 out/tui --version
 out/tui
 ```
 
 **←**와 **→** 또는 **Shift+Tab**과 **Tab**으로 색을 고르고 **q**로 종료합니다.
 터미널을 24 × 13까지 줄이면 긴 이름이 자동으로 줄어듭니다.
-`./dev`는 `JIHOOP`에 지정한 컴파일러의 절대 경로, `../jihoop/out/jihoop`,
-`PATH`의 `jihoop` 순서로 찾습니다. `./dev test`는 [Jihoop Script](https://github.com/jihoop-lang/jihoop-script)와 가상 터미널을
+jbuild는 `JIHOOP`에 지정한 컴파일러의 절대 경로, `../jihoop/out/jihoop`,
+`PATH`의 `jihoop` 순서로 찾습니다. `jbuild test`는 [Jihoop Script](https://github.com/jihoop-lang/jihoop-script)와 가상 터미널을
 이용해 `-O0`과 `-O3`에서 검사합니다.
+
+[테스트 계획](build.jbuild)에 등록된 검사와 파일 위치는 `jbuild test --list`로 확인합니다.
+`jbuild test --show unit/unicode`로 준비 과정과 기대 결과를 읽은 뒤
+`jbuild test unit/unicode`로 한 항목을, `jbuild test unit`로 묶음을 실행하세요.
 
 [터미널 테스트 도구](testing/terminal.jhps)는 레코드 반환과 `read_fd`, `write_fd`를
 지원하는 Script를 사용합니다. 연결마다 `let take = frame_reader(fd)`를 한 번

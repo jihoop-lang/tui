@@ -16,7 +16,7 @@ fn contains(b: *Buffer, needle: *u8) -> bool {
     false
 }
 
-fn unicode() -> i64 {
+pub fn unicode() -> i64 {
     let s = "A한é👩‍💻🇰🇷"
     if ui.width(s, length(s)) != 8 { return 1 }
     var i = length(s)
@@ -33,7 +33,7 @@ fn unicode() -> i64 {
     0
 }
 
-fn keys() -> i64 {
+pub fn keys() -> i64 {
     var k = zeroed(ui.Key)
     var d = zeroed(ui.Decoder)
     let seq = "\x1b[1;5D"
@@ -58,7 +58,7 @@ fn keys() -> i64 {
     0
 }
 
-fn frames() -> i64 {
+pub fn frames() -> i64 {
     var d = zeroed(ui.Screen)
     ui.init(&d)
     if ui.begin(&d, 5, 0) != null || ui.begin(&d, 65535, 65535) != null { return 20 }
@@ -84,7 +84,7 @@ fn frames() -> i64 {
     0
 }
 
-fn labels() -> i64 {
+pub fn labels() -> i64 {
     var d = zeroed(ui.Screen)
     ui.init(&d)
     var i = 0
@@ -113,14 +113,4 @@ fn labels() -> i64 {
     }
     ui.destroy(&d)
     0
-}
-
-fn main() -> i64 {
-    let a = unicode()
-    if a != 0 { return a }
-    let b = keys()
-    if b != 0 { return b }
-    let c = frames()
-    if c != 0 { return c }
-    labels()
 }
