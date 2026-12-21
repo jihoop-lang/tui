@@ -6,20 +6,14 @@ import std {
 }
 import libjihoop.linux { os_read, os_poll, os_close }
 import "input.jhp" { Key, Decoder, decode, CLOSE, RESIZE, WAKE }
-import "system.jhp" { SIGMASK, SIGNALFD, CLOCK }
+import libjihoop.numbers { LINUX_NR_RT_SIGPROCMASK, LINUX_NR_SIGNALFD4 }
+pub import libjihoop.linux { os_millis as millis }
 
-struct Time { seconds: i64, nanos: i64 }
 struct Poll { input: i64, signals: i64, wake: i64 }
 const CAPACITY: i64 = 8192
 const SET_MASK: i64 = 2
 // HUP, INT, QUIT, PIPE, TERM and WINCH. Read them in the event loop.
 const WATCH: i64 = 1 | 2 | 4 | (1 << 12) | (1 << 14) | (1 << 27)
-
-pub fn millis() -> i64 {
-    var t = zeroed(Time)
-    syscall(CLOCK, 1, &t)
-    t.seconds * 1000 + t.nanos / 1000000
-}
 
 pub struct Session {
     rows: i64
@@ -48,7 +42,7 @@ fn send(s: *u8) -> bool { write_all(1, s, length(s)) }
 
 // A forked child inherits the blocked signals. Call this before exec.
 pub fn restore_signals(t: *Session) -> i64 {
-    syscall(SIGMASK, SET_MASK, &t.old_mask, 0, 8)
+    syscall(LINUX_NR_RT_SIGPROCMASK, SET_MASK, &t.old_mask, 0, 8)
 }
 
 // Start before spawning any worker threads. Only the UI thread reads
@@ -56,8 +50,8 @@ pub fn restore_signals(t: *Session) -> i64 {
 pub fn open(t: *Session) -> bool {
     if t.mem != null || !measure(t) { return false }
     var mask = WATCH
-    if syscall(SIGMASK, 0, &mask, &t.old_mask, 8) < 0 { return false }
-    t.signals = syscall(SIGNALFD, -1, &mask, 8, 0x80800)
+    if syscall(LINUX_NR_RT_SIGPROCMASK, 0, &mask, &t.old_mask, 8) < 0 { return false }
+    t.signals = syscall(LINUX_NR_SIGNALFD4, -1, &mask, 8, 0x80800)
     if t.signals < 0 { restore_signals(t); return false }
     if tty.raw(0, &t.raw) != 0 {
         os_close(t.signals)

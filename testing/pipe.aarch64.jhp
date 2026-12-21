@@ -1,2 +1,0 @@
-pub const PIPE2 = 59
-pub const SETSID = 157

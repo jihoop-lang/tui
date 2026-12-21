@@ -1,8 +1,8 @@
 // Each frame owns its text. The previous frame survives for exactly
 // one diff, even when the caller reuses its text buffers.
 import std {
-    arena { Arena, arena, reset_arena, release, alloc, buffer, Buffer, append, push }
-    bytes { length }
+    arena { Arena, arena, reset_arena, release, alloc_one, alloc_array, buffer, Buffer, append, push }
+    bytes { length, equal_bytes }
     io { write_all }
 }
 import "unicode.jhp" { glyph }
@@ -63,11 +63,11 @@ pub fn begin(d: *Screen, rows: i64, cols: i64) -> *Frame {
     if rows < 1 || cols < 1 || rows > 4096 || cols > 4096 || rows * cols > 1048576 { return null }
     let a = d.scratch
     reset_arena(a)
-    let f = alloc(a, size_of(Frame)) as *Frame
+    let f = alloc_one(Frame, a)
     f.rows = rows
     f.cols = cols
     f.mem = a
-    f.cells = alloc(a, rows * cols * size_of(Cell)) as *Cell
+    f.cells = alloc_array(Cell, a, rows * cols)
     f.text = buffer(a)
     d.back = f
     f
@@ -194,9 +194,9 @@ pub fn box(f: *Frame, x: i64, y: i64, w: i64, h: i64, color: i64) {
 fn move(b: *Buffer, col: i64, row: i64) {
     string(b, "\x1b[")
     number(b, row + 1)
-    push(b, 59)
+    push(b, ';')
     number(b, col + 1)
-    push(b, 72)
+    push(b, 'H')
 }
 
 fn color_code(b: *Buffer, color: i64, code: *u8) {
@@ -204,9 +204,9 @@ fn color_code(b: *Buffer, color: i64, code: *u8) {
     let rgb = color - 1
     string(b, code)
     number(b, rgb >> 16)
-    push(b, 59)
+    push(b, ';')
     number(b, (rgb >> 8) & 255)
-    push(b, 59)
+    push(b, ';')
     number(b, rgb & 255)
 }
 
@@ -218,19 +218,14 @@ fn attributes(b: *Buffer, color: i64) {
     if (color & REVERSE) != 0 { string(b, ";7") }
     color_code(b, color & 0x1ffffff, ";38;2;")
     color_code(b, (color >> 25) & 0x1ffffff, ";48;2;")
-    push(b, 109)
+    push(b, 'm')
 }
 
 fn same(f: *Frame, prev: *Frame, pos: i64) -> bool {
     let a = f.cells + pos
     let b = prev.cells + pos
     if a.style != b.style || a.span != b.span || a.bytes != b.bytes { return false }
-    var i = 0
-    while i < a.bytes {
-        if f.text.data[a.offset + i] != prev.text.data[b.offset + i] { return false }
-        i += 1
-    }
-    true
+    equal_bytes(f.text.data + a.offset, prev.text.data + b.offset, a.bytes)
 }
 
 // Serialize changed runs only. Output is valid until the next encode.
@@ -255,7 +250,7 @@ pub fn encode(d: *Screen) -> *Buffer {
                     color = c.style
                     attributes(out, color)
                 }
-                if c.bytes == 0 { push(out, 32) }
+                if c.bytes == 0 { push(out, ' ') }
                 else { append(out, f.text.data + c.offset, c.bytes) }
                 next = col + 1
                 if c.span == 2 { next += 1 }

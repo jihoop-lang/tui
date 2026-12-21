@@ -1,22 +1,44 @@
 import "pty.jhp" { master_fd, slave_fd, resize, modes, worker_pipe, launch, send_signal,
-                   finished, put_byte, close_fd, receive }
+                   finished, close_fd }
 
-pub fn until(fd, marker) {
-    let deadline = monotonic_ns() + 4000000000
-    var data = b""
-    while !(marker in data) {
-        let left = int((deadline - monotonic_ns()) / 1000000)
-        assert(left > 0, "terminal timeout")
-        let packet = receive(fd, left)
-        assert(packet >= 0, "missing terminal output")
-        let raw = to_bytes(packet, 8, "little")
-        data += raw[:raw[7]]
+pub fn pipe_ends() {
+    let pipe = worker_pipe()
+    assert(pipe.open, "cannot open worker pipe")
+    [pipe.read_fd, pipe.write_fd]
+}
+
+// Keep the tail when a single read contains several frames. Each
+// connection owns its buffer, even if Linux later reuses the same fd.
+pub fn frame_reader(fd: int, timeout_ms: int = 4000) {
+    var pending = b""
+    fn take(marker: bytes) {
+        assert(len(marker) > 0, "empty terminal marker")
+        let deadline = monotonic_ns() + timeout_ms * 1000000
+        var start = 0
+        while true {
+            let at = pending.find(marker, start)
+            if at >= 0 {
+                let end = at + len(marker)
+                let frame = pending[:end]
+                pending = pending[end:]
+                return frame
+            }
+            // Only an incomplete suffix can still match across the boundary.
+            start = max([0, len(pending) - len(marker) + 1])
+            let left = (deadline - monotonic_ns()) / 1000000
+            if left < 0 { throw "timeout waiting for {marker}" }
+            let data = read_fd(fd, 4096, left)
+            if data == null || len(data) == 0 { throw "missing {marker} in {pending[-200:]}" }
+            pending += data
+        }
     }
-    data
+    take
 }
-pub fn send(fd, data) {
-    for byte in data { assert(put_byte(fd, byte) == 1) }
-}
+
+// Single request with no subsequent reads on the same stream.
+pub fn until(fd, marker) { frame_reader(fd)(marker) }
+pub fn send(fd, data) { write_fd(fd, data) }
+
 // Run ./pty-program in a private fixture directory with an empty environment.
 // The callback receives master, slave, child PID and the optional wake pipe.
 pub fn session(cols, rows, interact, wake = false) {
@@ -24,10 +46,7 @@ pub fn session(cols, rows, interact, wake = false) {
     let slave = slave_fd(fd)
     assert(fd >= 0 && slave >= 0 && resize(slave, cols, rows) == 0)
     let original = [modes(slave, i) for i in range(5)]
-    let pipe = worker_pipe()
-    assert(pipe >= 0)
-    let reader = pipe & 0xffffffff
-    let writer = pipe >> 32
+    let reader, writer = pipe_ends()
     let pid = launch(slave, if wake { reader } else { slave })
     assert(pid > 0)
     close_fd(reader)

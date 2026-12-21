@@ -1,41 +1,60 @@
-import "../testing/terminal.jhps" { session, until, send }
-import "../testing/pty.jhp" { modes, resize, send_signal }
+import "@std/testing.jhps" { run_checked }
+import "../testing/terminal.jhps" { session, frame_reader, pipe_ends, send }
+import "../testing/pty.jhp" { modes, resize, send_signal, close_fd }
+
+// A timeout differs from EOF. A single packet can contain two markers
+// and the beginning of the next one.
+fn buffered_input() {
+    let input, output = pipe_ends()
+    assert(read_fd(input, 10, 0) == null)
+    let read = frame_reader(input)
+    send(output, b"\xff\0ENDsecondENDthirdEN")
+    assert(read(b"END") == b"\xff\0END")
+    assert(read(b"END") == b"secondEND")
+    send(output, b"D")
+    close_fd(output)
+    assert(read(b"END") == b"thirdEND")
+    assert(read_fd(input, 1, 1000) == b"")
+    close_fd(input)
+}
+buffered_input()
 
 fn gallery(fd, slave, pid, stop) {
-    let initial = until(fd, b"jihoop-lang/tui")
+    let until = frame_reader(fd)
+    let initial = until(b"jihoop-lang/tui")
     assert(b"한글" in initial && (modes(slave, 1) & (2 << 32)) == 0)
     send(fd, b"\x1b[")
     send(fd, b"C")
-    let changed = until(fd, b"Apricot")
+    let changed = until(b"Apricot")
     assert(len(changed) < len(initial) && !(b"Hello" in changed))
     assert(resize(slave, 24, 13) == 0 && send_signal(pid, 28) == 0)
-    let compact = until(fd, b"q Quit")
+    let compact = until(b"q Quit")
     assert(b"한글" in compact && b"Apri…" in compact && !(b"Apricot" in compact))
     send(fd, b"\x1b[Z")
-    until(fd, b"Mint")
+    until(b"Mint")
     send(fd, b"\t")
-    until(fd, b"Apri…")
+    until(b"Apri…")
     assert(resize(slave, 36, 10) == 0 && send_signal(pid, 28) == 0)
-    until(fd, b"Enlarge")
+    until(b"Enlarge")
     assert(resize(slave, 92, 20) == 0 && send_signal(pid, 28) == 0)
-    until(fd, b"jihoop-lang/tui")
+    until(b"jihoop-lang/tui")
     send(fd, b"\x1b[200~q\x03\x1b[20")
     send(fd, b"1~\x1b[D")
-    until(fd, b"Mint")
+    until(b"Mint")
     if stop { assert(send_signal(pid, 15) == 0) } else { send(fd, b"q") }
-    until(fd, b"\x1b[?1049l")
+    until(b"\x1b[?1049l")
 }
 
 fn wake(fd, slave, pid, writer) {
-    until(fd, b"asleep")
+    frame_reader(fd)(b"asleep")
     send(writer, b"*")
 }
 
-assert(run([args[0] + "/tui", "--version"], {"timeout_ms": 4000}).stdout == "tui 0.1.0\n")
-assert(run(["ln", "-s", args[0] + "/wake", "pty-program"]).status == 0)
+run_checked([args[0] + "/tui", "--version"], {"timeout_ms": 4000}, stdout="tui 0.1.0\n")
+run_checked(["ln", "-s", args[0] + "/wake", "pty-program"])
 session(89, 29, wake, true)
 unlink("pty-program")
-assert(run(["ln", "-s", args[0] + "/tui", "pty-program"]).status == 0)
+run_checked(["ln", "-s", args[0] + "/tui", "pty-program"])
 for stop in [false, true] {
     session(89, 29, fn(fd, slave, pid, writer) { gallery(fd, slave, pid, stop) })
 }

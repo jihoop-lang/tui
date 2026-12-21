@@ -1,7 +1,6 @@
 // Linux PTY primitives for Script tests. All extra descriptors close on exec.
 import libjihoop.linux *
 import libjihoop.numbers *
-import "pipe.jhp" { PIPE2, SETSID }
 
 pub fn master_fd() -> i64 {
     let fd = syscall(LINUX_NR_OPENAT, -100, "/dev/ptmx", 0x80102)
@@ -20,9 +19,9 @@ pub fn modes(fd: i64, index: i64) -> i64 {
     if index < 0 || index >= 5 || syscall(LINUX_NR_IOCTL, fd, 0x5401, &data) != 0 { return -1 }
     ((&data) as *i64)[index]
 }
-pub fn worker_pipe() -> i64 {
-    var pair = 0
-    if syscall(PIPE2, &pair, 0x80000) != 0 { return -1 }
+pub fn worker_pipe() -> Pipe {
+    var pair = zeroed(Pipe)
+    os_pipe(&pair)
     pair
 }
 struct Args { name: *u8, end: *u8 }
@@ -50,23 +49,13 @@ pub fn finished(pid: i64) -> i64 {
     if result != pid { return -2 }
     status
 }
-pub fn put_byte(fd: i64, byte: i64) -> i64 { var value = byte; os_write(fd, (&value) as *u8, 1) }
 pub fn close_fd(fd: i64) { os_close(fd) }
-// Return up to seven bytes and store their length in the high byte.
-pub fn receive(fd: i64, timeout: i64) -> i64 {
-    var poll = fd | (1 << 32)
-    if os_poll(&poll, 1, timeout) <= 0 { return -1 }
-    var data = 0
-    let n = os_read(fd, (&data) as *u8, 7)
-    if n <= 0 { return -1 }
-    data | (n << 56)
-}
 
 // Start a session leader for job-control tests. The master remains in the parent.
 pub fn controlling(slave: i64) -> i64 {
     let pid = os_fork()
     if pid != 0 { return pid }
-    if syscall(SETSID) < 0 || syscall(LINUX_NR_IOCTL, slave, 0x540e, 0) < 0 { os_exit(125) }
+    if syscall(LINUX_NR_SETSID) < 0 || syscall(LINUX_NR_IOCTL, slave, 0x540e, 0) < 0 { os_exit(125) }
     execute(slave, slave, slave)
     127
 }

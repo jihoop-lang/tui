@@ -10,7 +10,8 @@ jihoop으로 만든 리눅스 터미널 UI 라이브러리입니다. 키 입력�
 ## 실행하기
 
 x86-64 또는 AArch64 리눅스와 UTF-8 터미널에서
-[jihoop 0.9.0](https://jihoop-lang.github.io/jihoop/#install)과 같은 버전의 표준 라이브러리를 사용하세요.
+[jihoop 소스 트리](https://github.com/jihoop-lang/jihoop)에서 빌드한 컴파일러와 그 표준 라이브러리를 사용하세요.
+이 버전은 `alloc_array`와 `u8` 값을 `i64` 인자에 전달하는 기능을 사용합니다.
 
 ```sh
 git clone https://github.com/jihoop-lang/tui.git
@@ -25,6 +26,11 @@ out/tui
 `./dev`는 `JIHOOP`에 지정한 컴파일러의 절대 경로, `../jihoop/out/jihoop`,
 `PATH`의 `jihoop` 순서로 찾습니다. `./dev test`는 [Jihoop Script](https://github.com/jihoop-lang/jihoop-script)와 가상 터미널을
 이용해 `-O0`과 `-O3`에서 검사합니다.
+
+[터미널 테스트 도구](testing/terminal.jhps)는 레코드 반환과 `read_fd`, `write_fd`를
+지원하는 Script를 사용합니다. 연결마다 `let take = frame_reader(fd)`를 한 번
+실행한 뒤 `take(b"ready")`로 표시까지 읽으세요. 표시 뒤의 바이트는 다음
+호출에 사용합니다. `pipe_ends()`는 읽기와 쓰기 순서로 파일 번호를 반환합니다.
 
 ## 내 프로그램에서 쓰기
 

@@ -12,7 +12,8 @@ or third-party runtime dependency.
 ## Try the gallery
 
 Use x86-64 or AArch64 Linux, a UTF-8 terminal and
-[jihoop 0.9.0](https://jihoop-lang.github.io/jihoop/#install) with its standard library.
+[jihoop built from source](https://github.com/jihoop-lang/jihoop) with its matching standard library.
+This checkout uses `alloc_array` and passes `u8` values to `i64` parameters.
 
 ```sh
 git clone https://github.com/jihoop-lang/tui.git
@@ -27,6 +28,12 @@ the terminal down to 24 × 13 to see labels shorten. Quit with **q**.
 `./dev` uses `JIHOOP` if set to an absolute compiler path, then checks
 `../jihoop/out/jihoop` and finally `jihoop` on PATH. `./dev test` runs
 unit and PTY tests with [Jihoop Script](https://github.com/jihoop-lang/jihoop-script) at `-O0` and `-O3`.
+
+The [terminal test helpers](testing/terminal.jhps) use a Script runtime with
+record results, `read_fd` and `write_fd`. Create `let take = frame_reader(fd)`
+once per connection, then call `take(b"ready")` to read through a marker.
+The next call starts with the remaining bytes. `pipe_ends()` returns the
+read and write descriptors in that order.
 
 ## Draw a frame
 
