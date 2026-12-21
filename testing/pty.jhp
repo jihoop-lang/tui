@@ -5,7 +5,8 @@ import libjihoop.numbers *
 pub fn master_fd() -> i64 {
     let fd = syscall(LINUX_NR_OPENAT, -100, "/dev/ptmx", 0x80102)
     var lock = 0
-    if fd < 0 || syscall(LINUX_NR_IOCTL, fd, 0x40045431, &lock) < 0 { return -1 }
+    if fd < 0 { return -1 }
+    if syscall(LINUX_NR_IOCTL, fd, 0x40045431, &lock) < 0 { os_close(fd); return -1 }
     fd
 }
 pub fn slave_fd(fd: i64) -> i64 { syscall(LINUX_NR_IOCTL, fd, 0x5441, 0x80102) }
@@ -43,8 +44,10 @@ pub fn send_signal(pid: i64, sig: i64) -> i64 {
     syscall(LINUX_NR_KILL, pid, sig)
 }
 pub fn finished(pid: i64) -> i64 {
+    if pid <= 0 { return -2 }
     var status = 0
-    let result = syscall(LINUX_NR_WAIT4, pid, &status, 1)
+    var result = syscall(LINUX_NR_WAIT4, pid, &status, 1)
+    while result == -4 { result = syscall(LINUX_NR_WAIT4, pid, &status, 1) }
     if result == 0 { return -1 }
     if result != pid { return -2 }
     status

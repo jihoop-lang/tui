@@ -1,12 +1,13 @@
 import "@std/testing.jhps" { run_checked }
 import "../testing/terminal.jhps" { session, frame_reader, pipe_ends, send }
-import "../testing/pty.jhp" { modes, resize, send_signal, close_fd }
+import "../testing/pty.jhp" { modes, resize, send_signal, close_fd, finished }
 
 // A timeout differs from EOF. A single packet can contain two markers
 // and the beginning of the next one.
 fn buffered_input() {
     let input, output = pipe_ends()
     assert(read_fd(input, 10, 0) == null)
+    assert(try { frame_reader(input, 0)(b"x"); false } catch e { "timeout" in e.message })
     let read = frame_reader(input)
     send(output, b"\xff\0ENDsecondENDthirdEN")
     assert(read(b"END") == b"\xff\0END")
@@ -15,6 +16,7 @@ fn buffered_input() {
     close_fd(output)
     assert(read(b"END") == b"thirdEND")
     assert(read_fd(input, 1, 1000) == b"")
+    assert(try { read(b"x"); false } catch e { "end of stream" in e.message })
     close_fd(input)
 }
 buffered_input()
@@ -50,9 +52,24 @@ fn wake(fd, slave, pid, writer) {
     send(writer, b"*")
 }
 
+fn interrupted_session() {
+    let before = len(listdir("/proc/self/fd"))
+    var child = -1
+    fn interrupted(fd, slave, pid, writer) {
+        child = pid
+        frame_reader(fd)(b"asleep")
+        throw "failure from callback"
+    }
+    let problem = try { session(89, 29, interrupted, true) } catch e { e }
+    assert(problem.message == "failure from callback" && problem.file.ends_with("terminal.jhps"))
+    assert(child > 0 && finished(child) == -2)
+    assert(len(listdir("/proc/self/fd")) == before)
+}
+
 run_checked([args[0] + "/tui", "--version"], {"timeout_ms": 4000}, stdout="tui 0.1.0\n")
 run_checked(["ln", "-s", args[0] + "/wake", "pty-program"])
 session(89, 29, wake, true)
+interrupted_session()
 unlink("pty-program")
 run_checked(["ln", "-s", args[0] + "/tui", "pty-program"])
 for stop in [false, true] {

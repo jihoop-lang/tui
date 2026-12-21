@@ -32,6 +32,15 @@ out/tui
 실행한 뒤 `take(b"ready")`로 표시까지 읽으세요. 표시 뒤의 바이트는 다음
 호출에 사용합니다. `pipe_ends()`는 읽기와 쓰기 순서로 파일 번호를 반환합니다.
 
+`session(cols, rows, interact)`는 `./pty-program`을 실행하고 터미널 복구를
+확인합니다. 세션을 직접 구성할 때는 `@std/testing.jhps`에서 `with_cleanup`을
+가져오세요. 콜백 안에서 `terminal_pair(defer, cols, rows)`를 호출하면 마스터와
+슬레이브, 슬레이브를 미리 닫는 함수를 받습니다. `track_child(defer, pid)`로
+정리할 자식 프로세스를 등록합니다. 파이프를 쓸 때는 `piped_child(defer)`가
+프로그램을 실행하고 PID와 읽기, 쓰기 파일 번호, EOF를 보내는 함수를 반환합니다.
+`wait_child(pid)`는 원시 대기 상태를 반환합니다. 콜백이 실패해도 자식 프로세스를
+회수하고 열린 파일을 닫습니다.
+
 ## 내 프로그램에서 쓰기
 
 프로젝트에서 아래 명령을 실행하고 생성된 잠금 파일을 커밋하세요.
