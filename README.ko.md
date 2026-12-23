@@ -9,6 +9,9 @@ jihoop으로 만든 리눅스 터미널 UI 라이브러리입니다. 키 입력�
 
 ## 실행하기
 
+`jpm install tui`는 일치하는 GitHub 릴리스에서 갤러리를 받거나 jbuild로
+빌드합니다. `jpm path tui`로 소스도 찾아보려면 `jpm install tui --source`를 사용하세요.
+
 x86-64 또는 AArch64 리눅스와 UTF-8 터미널에서
 [jihoop 소스 트리](https://github.com/jihoop-lang/jihoop)에서 빌드한 컴파일러와 그 표준 라이브러리를 사용하세요.
 이 버전은 `alloc_array`와 `u8` 값을 `i64` 인자에 전달하는 기능을 사용합니다.

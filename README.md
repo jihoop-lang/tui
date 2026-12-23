@@ -11,6 +11,10 @@ or third-party runtime dependency.
 
 ## Try the gallery
 
+`jpm install tui` installs the gallery from a matching GitHub release or
+builds it with jbuild. Use `jpm install tui --source` if you also want
+the source checkout at `jpm path tui`.
+
 Use x86-64 or AArch64 Linux, a UTF-8 terminal and
 [jihoop built from source](https://github.com/jihoop-lang/jihoop) with its matching standard library.
 This checkout uses `alloc_array` and passes `u8` values to `i64` parameters.
