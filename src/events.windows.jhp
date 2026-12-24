@@ -1,0 +1,6 @@
+// VT input delivers Ctrl-C as a key. There is no Unix signal mask.
+fn watch_signals(t: *Session) -> bool { true }
+fn restore_mask(t: *Session) -> i64 { 0 }
+fn pending_signal() -> i64 { 0 }
+
+include "events.desktop.jhp"

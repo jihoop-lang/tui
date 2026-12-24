@@ -12,4 +12,15 @@ group unit "Terminal layout, input and rendering" {
     case labels "Clip and align labels without cutting a grapheme" "labels"
 }
 
+group hosts "Native gallery and redirected input" {
+    test redirected "Refuse to enter raw mode with redirected streams and emit no escape sequences" {
+        needs build
+        exec "${bin}" stdin "" status 1 stdout "" stderr "Run the gallery in a terminal.\n"
+    }
+    test desktop "Compile the same gallery with Apple and Windows console backends" {
+        exec "${jihoop}" "build" "--offline" "--target" "aarch64-macos" "-o" "${tmp}/gallery"
+        exec "${jihoop}" "build" "--offline" "--target" "x86_64-windows" "-o" "${tmp}/gallery.exe"
+    }
+}
+
 include "tests/terminal.jtest"

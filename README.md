@@ -15,9 +15,10 @@ or third-party runtime dependency.
 builds it with jbuild. Use `jpm install tui --source` if you also want
 the source checkout at `jpm path tui`.
 
-Use x86-64 or AArch64 Linux, a UTF-8 terminal and
-[jihoop built from source](https://github.com/jihoop-lang/jihoop) with its matching standard library.
-This checkout uses `alloc_array` and passes `u8` values to `i64` parameters.
+Use a UTF-8 terminal on Linux x86-64 or AArch64, Apple Silicon macOS
+or Windows x64. On Windows use a VT-capable console such as Windows
+Terminal and run `out/tui.exe`. Build with [jihoop](https://github.com/jihoop-lang/jihoop)
+and the matching library with `std.terminal.read_input` and `std.time`.
 
 Use [jbuild](https://github.com/jihoop-lang/jbuild) for builds and tests.
 
@@ -32,8 +33,8 @@ out/tui
 Select a color with **←** and **→** or **Shift+Tab** and **Tab**. Resize
 the terminal down to 24 × 13 to see labels shorten. Quit with **q**.
 jbuild uses `JIHOOP` if set to an absolute compiler path, then checks
-`../jihoop/out/jihoop` and finally `jihoop` on PATH. `jbuild test` runs
-unit and PTY tests with [Jihoop Script](https://github.com/jihoop-lang/jihoop-script) at `-O0` and `-O3`.
+`../jihoop/out/jihoop` and finally `jihoop` on PATH. Run `jbuild test unit hosts` on any native host.
+On Linux `jbuild test` also runs PTY tests with [Jihoop Script](https://github.com/jihoop-lang/jihoop-script) at `-O0` and `-O3`.
 
 Use `jbuild test --list` to see every case and its location in the [test plan](build.jbuild).
 Read the setup and expectations with `jbuild test --show unit/unicode`.
@@ -106,9 +107,11 @@ untouched. Use `ui.fill` first to color the whole field.
 
 - [Session](src/session.jhp) uses stdin and stdout. Open it before
   starting threads and close it on every exit path. Handle `RESIZE` by
-  drawing at the new size and `CLOSE` by leaving the loop. A forked
-  child should call `restore_signals` before exec. A fatal crash or
-  SIGKILL cannot run cleanup.
+  drawing at the new size and `CLOSE` by leaving the loop. Linux uses
+  signalfd. macOS and Windows sample the viewport while waiting for input.
+  On Unix set `cmd.clear_signal_mask = true` when launching a worker with
+  `std.process` or call `restore_signals` after fork and before exec.
+  A fatal crash or forced termination cannot run cleanup.
 - [Input](src/input.jhp) returns one event for each key, with a Unicode
   scalar or special key code and a bit mask of `CTRL`, `ALT` and `SHIFT`.
   `read_key` returns 1 for an event, 0 for timeout and a negative errno

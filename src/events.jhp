@@ -1,0 +1,41 @@
+import libjihoop.linux { os_read, os_close, PollFd, poll_fd, poll_events, os_poll_fds, POLLIN }
+import libjihoop.numbers { LINUX_NR_RT_SIGPROCMASK, LINUX_NR_SIGNALFD4 }
+
+struct Poll { input: PollFd, signals: PollFd, wake: PollFd }
+
+fn restore_mask(t: *Session) -> i64 {
+    syscall(LINUX_NR_RT_SIGPROCMASK, 2, &t.old_mask, 0, 8)
+}
+
+fn watch_signals(t: *Session) -> bool {
+    var mask = WATCH
+    if syscall(LINUX_NR_RT_SIGPROCMASK, 0, &mask, &t.old_mask, 8) < 0 { return false }
+    t.signals = syscall(LINUX_NR_SIGNALFD4, -1, &mask, 8, 0x80800)
+    if t.signals < 0 { restore_mask(t); return false }
+    true
+}
+
+fn stop_signals(t: *Session) -> i64 {
+    os_close(t.signals)
+    restore_mask(t)
+}
+
+// Return 1 to read input, 0 to retry after the deadline, or a key code.
+fn wait_event(t: *Session, timeout: i64, wake_fd: i64) -> i64 {
+    var fds = Poll {
+        input: poll_fd(0, POLLIN)
+        signals: poll_fd(t.signals, POLLIN)
+        wake: poll_fd(wake_fd, POLLIN)
+    }
+    let rc = os_poll_fds(&fds.input, 3, timeout)
+    if rc <= 0 { return rc }
+    if poll_events(fds.signals) != 0 {
+        var event = zeroed([128]u8)
+        let n = os_read(t.signals, &event[0], 128)
+        if n < 0 { return n }
+        if n != 128 { return -5 }
+        return if event[0] == 28 { RESIZE } else { CLOSE }
+    }
+    if poll_events(fds.wake) != 0 { return WAKE }
+    1
+}

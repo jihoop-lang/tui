@@ -1,0 +1,16 @@
+fn stop_signals(t: *Session) -> i64 { restore_mask(t) }
+
+// Check the visible viewport even without a resize notification. Bound
+// a blocking input wait by the caller's deadline and the next pipe check.
+fn wait_event(t: *Session, timeout: i64, wake_fd: i64) -> i64 {
+    let sig = pending_signal()
+    if sig != 0 { return sig }
+    if wake_fd >= 0 && tty.wait_input(wake_fd, 0) != 0 { return WAKE }
+    var size = zeroed(tty.Size)
+    if tty.size(1, &size) < 0 { return CLOSE }
+    if (size.rows > 0 && size.rows != t.rows) || (size.cols > 0 && size.cols != t.cols) {
+        return RESIZE
+    }
+    let tick = if wake_fd >= 0 { 12 } else { 50 }
+    tty.wait_input(0, if timeout < 0 || timeout > tick { tick } else { timeout })
+}

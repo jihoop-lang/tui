@@ -1,0 +1,26 @@
+// Block before starting workers. Consume termination in the UI thread
+// so the normal close path can restore the original termios and mask.
+fn watch_signals(t: *Session) -> bool {
+    let block = __jihoop_import(pthread_sigmask) as cfn(i32, *u32, *u32) -> i32
+    var mask = WATCH as u32
+    block(1, &mask, (&t.old_mask) as *u32) == 0
+}
+
+fn restore_mask(t: *Session) -> i64 {
+    let restore = __jihoop_import(pthread_sigmask) as cfn(i32, *u32, *u32) -> i32
+    -(restore(3, (&t.old_mask) as *u32, null) as i64)
+}
+
+fn pending_signal() -> i64 {
+    let pending = __jihoop_import(sigpending) as cfn(*u32) -> i32
+    let take = __jihoop_import(sigwait) as cfn(*u32, *i32) -> i32
+    var bits: u32 = 0
+    if pending(&bits) != 0 { return -5 }
+    bits = bits & (WATCH as u32)
+    if bits == 0 { return 0 }
+    var number: i32 = 0
+    if take(&bits, &number) != 0 { return -5 }
+    if number == 28 { RESIZE } else { CLOSE }
+}
+
+include "events.desktop.jhp"

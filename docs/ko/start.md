@@ -1,6 +1,6 @@
 # 갤러리에서 글자 폭 확인하기
 
-jpm이 설치된 x86-64 또는 AArch64 리눅스의 UTF-8 터미널을 사용하세요. 갤러리는 24비트 색상을 사용합니다.
+jpm이 설치된 리눅스 x86-64·AArch64, Apple Silicon macOS 또는 Windows x64의 UTF-8 터미널을 사용하세요. 갤러리는 24비트 색상을 사용합니다. Windows에서는 Windows Terminal처럼 VT를 지원하는 콘솔을 선택하세요.
 
 ## 갤러리 크기 조절
 
