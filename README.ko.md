@@ -1,6 +1,6 @@
 # tui 0.1.0
 
-[Jihoop 프로젝트](https://jihoop-lang.github.io/ko/) · [기여 안내](https://github.com/jihoop-lang/.github/blob/main/CONTRIBUTING.ko.md)
+[사용 설명서](https://jihoop-lang.github.io/tui/ko/) · [Jihoop 프로젝트](https://jihoop-lang.github.io/ko/) · [기여 안내](https://github.com/jihoop-lang/.github/blob/main/CONTRIBUTING.ko.md)
 
 [English](README.md) · [갤러리 소스](examples/gallery.jhp)
 
