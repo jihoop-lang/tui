@@ -17,8 +17,9 @@ the source checkout at `jpm path tui`.
 
 Use a UTF-8 terminal on Linux x86-64 or AArch64, Apple Silicon macOS
 or Windows x64. On Windows use a VT-capable console such as Windows
-Terminal and run `out/tui.exe`. Build with [jihoop](https://github.com/jihoop-lang/jihoop)
-and the matching library with `std.terminal.read_input` and `std.time`.
+Terminal and run `out/tui.exe`. Use [Jihoop 0.16.0](https://github.com/jihoop-lang/jihoop)
+or later and the matching libraries for `std.terminal.read_input`, `std.time`
+and `libjihoop.platform.os_retryable_io`.
 
 Use [jbuild](https://github.com/jihoop-lang/jbuild) for builds and tests.
 
@@ -115,7 +116,8 @@ untouched. Use `ui.fill` first to color the whole field.
 - [Input](src/input.jhp) returns one event for each key, with a Unicode
   scalar or special key code and a bit mask of `CTRL`, `ALT` and `SHIFT`.
   `read_key` returns 1 for an event, 0 for timeout and a negative errno
-  on failure. Copy `key.text` before reading again. Paste events occur
+  on failure. If a read would block, the session waits again using
+  the remaining timeout. Copy `key.text` before reading again. Paste events occur
   between `PASTE_BEGIN` and `PASTE_END`. Treat the chunks as bytes,
   since a boundary may bisect a UTF-8 sequence.
   To sleep until a key, signal, deadline or worker notification, call
@@ -134,7 +136,7 @@ untouched. Use `ui.fill` first to color the whole field.
   tabs and split lines in the application before drawing.
 
 The library targets VT-compatible terminals with true color and bracketed
-paste. It uses the Linux raw mode functions in jihoop's standard library.
+paste. It uses `std.terminal` for raw input on each native host.
 Applications own the event loop, theme and widget state.
 
 Licensed under [Apache-2.0](LICENSE).

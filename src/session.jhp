@@ -5,6 +5,7 @@ import std {
     bytes { length, copy_bytes }
 }
 import "input.jhp" { Key, Decoder, decode, CLOSE, RESIZE, WAKE }
+import libjihoop.platform { os_retryable_io }
 pub import std.time { millis }
 
 const CAPACITY: i64 = 8192
@@ -98,12 +99,11 @@ pub fn read_event(t: *Session, wait: i64, wake_fd: i64, k: *Key) -> i64 {
             }
         }
         let rc = wait_event(t, timeout, wake_fd)
-        if rc == -4 || rc == -11 { continue }
-        if rc < 0 { return rc }
-        if rc == 0 {
+        if rc == 0 || os_retryable_io(rc) {
             if wait >= 0 && millis() >= until { return 0 }
             continue
         }
+        if rc < 0 { return rc }
         if rc != 1 {
             if rc == RESIZE && !measure(t) { return -5 }
             *k = zeroed(Key)
@@ -116,7 +116,10 @@ pub fn read_event(t: *Session, wait: i64, wake_fd: i64, k: *Key) -> i64 {
         t.start = 0
         if CAPACITY - remaining < 4 { return -5 }
         let count = tty.read_input(0, t.stream + remaining, CAPACITY - remaining)
-        if count == -4 || count == -11 { continue }
+        if os_retryable_io(count) {
+            if wait >= 0 && millis() >= until { return 0 }
+            continue
+        }
         if count < 0 { return count }
         if count == 0 {
             *k = zeroed(Key)

@@ -10,4 +10,6 @@
 
 ## 알림과 종료
 
-`ui.read_event(&term, timeout_ms, fd, &key)`로 작업 스레드의 알림도 기다립니다. `ui.WAKE`가 오면 알림을 읽고 EOF나 오류가 발생한 파일은 감시에서 제외하세요. 모든 종료 경로에서 `ui.close`로 셸을 복원합니다. SIGKILL로 종료하면 복원할 수 없습니다.
+`ui.read_event(&term, timeout_ms, fd, &key)`로 작업 스레드의 알림도 기다립니다. `ui.WAKE`가 오면 쌓인 알림을 읽으세요. 파이프를 반복해서 읽으려면 먼저 `import libjihoop.platform as os`로 모듈을 가져와 `os.os_nonblocking(fd, true)`가 성공했는지 확인하세요. `os.os_read`의 반환값 `n`에 대해 `os.os_retryable_io(n)`이 참이면 다시 이벤트를 기다립니다. EOF나 그 밖의 오류가 발생하면 해당 파일을 감시에서 제외하세요.
+
+모든 종료 경로에서 `ui.close`로 셸을 복원합니다. SIGKILL로 종료하면 복원할 수 없습니다.

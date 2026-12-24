@@ -5,7 +5,11 @@ fn stop_signals(t: *Session) -> i64 { restore_mask(t) }
 fn wait_event(t: *Session, timeout: i64, wake_fd: i64) -> i64 {
     let sig = pending_signal()
     if sig != 0 { return sig }
-    if wake_fd >= 0 && tty.wait_input(wake_fd, 0) != 0 { return WAKE }
+    if wake_fd >= 0 {
+        let ready = tty.wait_input(wake_fd, 0)
+        if os_retryable_io(ready) { return ready }
+        if ready != 0 { return WAKE }
+    }
     var size = zeroed(tty.Size)
     if tty.size(1, &size) < 0 { return CLOSE }
     if (size.rows > 0 && size.rows != t.rows) || (size.cols > 0 && size.cols != t.cols) {

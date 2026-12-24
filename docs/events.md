@@ -10,4 +10,6 @@ Accumulate bytes between `PASTE_BEGIN` and `PASTE_END` before decoding UTF-8. A 
 
 ## Wake up and exit
 
-Use `ui.read_event(&term, timeout_ms, fd, &key)` to watch a worker descriptor as well. On `ui.WAKE`, drain the descriptor or stop watching it on EOF or error. Call `ui.close` on every exit path to restore the shell. SIGKILL cannot run cleanup.
+Use `ui.read_event(&term, timeout_ms, fd, &key)` to watch a worker descriptor as well. On `ui.WAKE`, drain the descriptor. For a pipe, import `libjihoop.platform as os` and check that `os.os_nonblocking(fd, true)` succeeds before draining it in a loop. When `os.os_retryable_io(n)` is true for the result of `os.os_read`, resume waiting for events. Stop watching the descriptor on EOF or any other error.
+
+Call `ui.close` on every exit path to restore the shell. SIGKILL cannot run cleanup.

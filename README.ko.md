@@ -14,8 +14,9 @@ jihoop으로 만든 터미널 UI 라이브러리입니다. 키 입력과 붙여�
 
 리눅스 x86-64·AArch64, Apple Silicon macOS, Windows x64의 UTF-8 터미널에서
 실행하세요. Windows에서는 Windows Terminal처럼 VT를 지원하는 콘솔에서
-`out/tui.exe`를 실행합니다. [jihoop](https://github.com/jihoop-lang/jihoop)과
-`std.terminal.read_input` 및 `std.time`이 있는 같은 버전의 표준 라이브러리가 필요합니다.
+`out/tui.exe`를 실행합니다. `std.terminal.read_input`, `std.time`,
+`libjihoop.platform.os_retryable_io`를 사용하므로 [Jihoop 0.16.0](https://github.com/jihoop-lang/jihoop)
+이상과 같은 버전의 라이브러리가 필요합니다.
 
 빌드와 테스트에 [jbuild](https://github.com/jihoop-lang/jbuild)를 사용합니다.
 
@@ -81,7 +82,8 @@ jihoop add tui git https://github.com/jihoop-lang/tui.git branch main
    출력합니다. 좌표는 왼쪽 위가 (0, 0)이고 열, 행 순서입니다. 화면을 다 썼다면
    `ui.destroy`를 호출하세요.
 3. `ui.read_key`는 이벤트가 있으면 1, 시간이 지나면 0, 오류 시 음수를
-   반환합니다. `RESIZE`에서 새 크기로 다시 그리고 `CLOSE`에서 종료합니다.
+   반환합니다. 당장 읽을 수 없으면 남은 시간 동안 다시 기다립니다.
+   `RESIZE`에서 새 크기로 다시 그리고 `CLOSE`에서 종료합니다.
    `key.text`는 다음 호출 전에 복사하세요. 붙여넣기는 `PASTE_BEGIN`과
    `PASTE_END` 사이의 바이트를 모두 모은 뒤 UTF-8로 해석하세요.
    작업 스레드의 알림도 함께 기다리려면
