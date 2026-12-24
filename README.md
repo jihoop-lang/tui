@@ -1,4 +1,4 @@
-# tui 0.1.0
+# tui 0.2.0
 
 [Manual](https://jihoop-lang.github.io/tui/) · [The Jihoop Project](https://jihoop-lang.github.io/) · [Contributing](https://github.com/jihoop-lang/.github/blob/main/CONTRIBUTING.md)
 
@@ -12,8 +12,9 @@ or third-party runtime dependency.
 ## Try the gallery
 
 `jpm install tui` installs the gallery from a matching GitHub release or
-builds it with jbuild. Use `jpm install tui --source` if you also want
-the source checkout at `jpm path tui`.
+builds it with jbuild. To install the 0.2.0 binary for your host, run
+`jpm install tui --tag v0.2.0 --binary`. For the source checkout at
+`jpm path tui`, use `jpm install tui --source` with jbuild 0.2.0 or later.
 
 Use a UTF-8 terminal on Linux x86-64 or AArch64, Apple Silicon macOS
 or Windows x64. On Windows use a VT-capable console such as Windows
@@ -21,7 +22,7 @@ Terminal and run `out/tui.exe`. Use [Jihoop 0.16.0](https://github.com/jihoop-la
 or later and the matching libraries for `std.terminal.read_input`, `std.time`
 and `libjihoop.platform.os_retryable_io`.
 
-Use [jbuild](https://github.com/jihoop-lang/jbuild) for builds and tests.
+Use [jbuild 0.2.0](https://github.com/jihoop-lang/jbuild) or later for builds and tests.
 
 ```sh
 git clone https://github.com/jihoop-lang/tui.git
@@ -66,7 +67,7 @@ If the callback fails, cleanup reaps the child and closes the descriptors.
 ## Draw a frame
 
 In a jihoop project, add the library with
-`jihoop add tui git https://github.com/jihoop-lang/tui.git branch main`.
+`jihoop add tui git https://github.com/jihoop-lang/tui.git tag v0.2.0`.
 Commit the generated lockfile. For a sibling checkout, use
 `jihoop add tui path ../tui`. The package entry is [mod.jhp](mod.jhp).
 Existing `import "@tui/tui.jhp" as ui` imports continue to work.

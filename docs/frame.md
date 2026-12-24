@@ -1,6 +1,6 @@
 # Draw your first frame
 
-Run `jihoop add tui git https://github.com/jihoop-lang/tui.git branch main` beside your manifest. For a sibling checkout use `jihoop add tui path ../tui`. Save the program below as the entry and run `jbuild run` in a UTF-8 terminal. Press a key to return.
+Run `jihoop add tui git https://github.com/jihoop-lang/tui.git tag v0.2.0` beside your manifest. For a sibling checkout use `jihoop add tui path ../tui`. Save the program below as the entry and run `jbuild run` in a UTF-8 terminal. Press a key to return.
 
 ```jihoop
 import tui as ui

@@ -5,7 +5,8 @@ Use a UTF-8 terminal on Linux x86-64 or AArch64, Apple Silicon macOS or Windows 
 ## Resize the gallery
 
 ```sh
-jpm install tui
+jpm install tui --tag v0.2.0 --binary
+tui --version
 tui
 ```
 

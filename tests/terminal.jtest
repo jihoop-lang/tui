@@ -126,8 +126,8 @@ group terminal "Real PTY sessions and terminal restoration" {
         ` "${tmp}/wake"
     }
     test version "Print the gallery version without requiring a terminal" {
-        exec "${jihoop}" "build" "--offline" "${variant}" "-o" "${tmp}/tui"
-        exec "${tmp}/tui" "--version" stdout "tui 0.1.0\n" stderr "" timeout 4
+        exec "${jihoop}" "build" "--offline" "${variant}" "-o" "${tmp}/tui${exe}"
+        exec "${tmp}/tui${exe}" "--version" stdout "tui 0.2.0\n" stderr "" timeout 4
     }
     test gallery "Resize, paste, tab through colors, redraw changed cells and quit with q" {
         exec "${jihoop}" "build" "--offline" "${variant}" "-o" "${tmp}/tui"

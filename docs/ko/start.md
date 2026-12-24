@@ -5,7 +5,8 @@ jpm이 설치된 리눅스 x86-64·AArch64, Apple Silicon macOS 또는 Windows x
 ## 갤러리 크기 조절
 
 ```sh
-jpm install tui
+jpm install tui --tag v0.2.0 --binary
+tui --version
 tui
 ```
 

@@ -1,6 +1,6 @@
 # 첫 프레임 그리기
 
-매니페스트 옆에서 `jihoop add tui git https://github.com/jihoop-lang/tui.git branch main`을 실행하세요. 이웃한 저장소는 `jihoop add tui path ../tui`로 연결하세요. 아래 코드를 진입 파일로 저장하고 UTF-8 터미널에서 `jbuild run`을 실행하세요. 키를 누르면 돌아옵니다.
+매니페스트 옆에서 `jihoop add tui git https://github.com/jihoop-lang/tui.git tag v0.2.0`을 실행하세요. 이웃한 저장소는 `jihoop add tui path ../tui`로 연결하세요. 아래 코드를 진입 파일로 저장하고 UTF-8 터미널에서 `jbuild run`을 실행하세요. 키를 누르면 돌아옵니다.
 
 ```jihoop
 import tui as ui

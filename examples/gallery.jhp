@@ -52,7 +52,7 @@ fn paint(t: *ui.Session, d: *ui.Screen, choice: i64) -> bool {
 }
 
 fn main(argc: i64, argv: **u8) -> i64 {
-    if argc == 2 && equal(argv[1], "--version") { put(1, "tui 0.1.0\n"); return 0 }
+    if argc == 2 && equal(argv[1], "--version") { put(1, "tui 0.2.0\n"); return 0 }
     if argc != 1 {
         let help = argc == 2 && (equal(argv[1], "--help") || equal(argv[1], "-h"))
         put(if help { 1 } else { 2 }, "Usage: tui [--help | --version]\n")

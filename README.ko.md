@@ -1,4 +1,4 @@
-# tui 0.1.0
+# tui 0.2.0
 
 [사용 설명서](https://jihoop-lang.github.io/tui/ko/) · [Jihoop 프로젝트](https://jihoop-lang.github.io/ko/) · [기여 안내](https://github.com/jihoop-lang/.github/blob/main/CONTRIBUTING.ko.md)
 
@@ -10,7 +10,9 @@ jihoop으로 만든 터미널 UI 라이브러리입니다. 키 입력과 붙여�
 ## 실행하기
 
 `jpm install tui`는 일치하는 GitHub 릴리스에서 갤러리를 받거나 jbuild로
-빌드합니다. `jpm path tui`로 소스도 찾아보려면 `jpm install tui --source`를 사용하세요.
+빌드합니다. 현재 환경에 맞는 0.2.0 바이너리를 설치하려면
+`jpm install tui --tag v0.2.0 --binary`를 실행하세요. `jpm path tui`로 소스도
+찾아보려면 jbuild 0.2.0 이상에서 `jpm install tui --source`를 사용하세요.
 
 리눅스 x86-64·AArch64, Apple Silicon macOS, Windows x64의 UTF-8 터미널에서
 실행하세요. Windows에서는 Windows Terminal처럼 VT를 지원하는 콘솔에서
@@ -18,7 +20,7 @@ jihoop으로 만든 터미널 UI 라이브러리입니다. 키 입력과 붙여�
 `libjihoop.platform.os_retryable_io`를 사용하므로 [Jihoop 0.16.0](https://github.com/jihoop-lang/jihoop)
 이상과 같은 버전의 라이브러리가 필요합니다.
 
-빌드와 테스트에 [jbuild](https://github.com/jihoop-lang/jbuild)를 사용합니다.
+빌드와 테스트에는 [jbuild 0.2.0](https://github.com/jihoop-lang/jbuild) 이상을 사용하세요.
 
 ```sh
 git clone https://github.com/jihoop-lang/tui.git
@@ -64,7 +66,7 @@ Script의 `CString`과 `Argv`를 통해 셸을 거치지 않고 `execve`에 인�
 프로젝트에서 아래 명령을 실행하고 생성된 잠금 파일을 커밋하세요.
 
 ```sh
-jihoop add tui git https://github.com/jihoop-lang/tui.git branch main
+jihoop add tui git https://github.com/jihoop-lang/tui.git tag v0.2.0
 ```
 
 바로 옆 디렉터리에서 개발할 때는 `jihoop add tui path ../tui`를 사용하세요.
