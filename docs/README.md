@@ -1,14 +1,47 @@
 # tui
 
-Build terminal interfaces with keyboard input and incremental drawing. Use terminal cells to measure text and place controls.
+Build a keyboard-driven terminal interface that redraws only the cells that change.
 
-## Guide
+- [Try the gallery](start.md)
+- [Examples](#examples)
 
-- [Try the gallery and resize labels](start.md)
-- [Troubleshooting](troubleshooting.md)
+## Guides
 
-## See also
+- [Draw a frame](frame.md) ![](@/jihoop/computer.svg) Open the alternate screen and center a colored greeting.
+- [Text and width](text.md) ![](@/jihoop/board.svg) Fit Korean text, accents and emoji into a fixed number of columns.
+- [Keys and paste](events.md) ![](@/jihoop/typewriter.svg) Handle paste chunks, resize events and worker notifications.
 
-[jterm](https://jihoop-lang.github.io/jterm/) · [jbuild](https://jihoop-lang.github.io/jbuild/)
+## Examples
 
-[Full README](https://github.com/jihoop-lang/tui/blob/main/README.md) · [GitHub](https://github.com/jihoop-lang/tui) · [All manuals](https://jihoop-lang.github.io/#manuals)
+Run the palette, then look at the calls that draw a label and wait for a key.
+
+### Color gallery
+
+![Color palette running in jterm](@/gallery.png)
+
+Press Tab to move the selection. Press q to leave the gallery. [Get started →](start.md)
+
+### Clip a label
+
+```jihoop
+let ink = ui.style(0x8edacb, ui.DEFAULT, ui.BOLD)
+let used = ui.label(f, 0, 0, 4, "한글판",
+                    ui.ALIGN_LEFT, ink)
+```
+
+The four-cell field shows `한…` and returns 3. [Text and width →](text.md)
+
+### Wait for input
+
+```jihoop
+var key = zeroed(ui.Key)
+let status = ui.read_key(&term, -1, &key)
+```
+
+A timeout of −1 waits indefinitely. Check the status before using the key. [Keys and paste →](events.md)
+
+## Resources
+
+- [Troubleshooting](troubleshooting.md) Explain spare cells or recover after external output.
+- [jterm](https://jihoop-lang.github.io/jterm/) Run the gallery in a Wayland terminal.
+- [GitHub ↗](https://github.com/jihoop-lang/tui) Browse the tui source, examples and test plan.

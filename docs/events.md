@@ -1,0 +1,13 @@
+# Read events and restore the terminal
+
+## Wait for a key
+
+Call `ui.open` before starting threads. `ui.read_key(&term, timeout_ms, &key)` returns 1 for an event, 0 on timeout and a negative error code on failure. A key carries a Unicode scalar or special code and modifier bits for CTRL, ALT and SHIFT. Copy `key.text` before reading again.
+
+## Paste and resize
+
+Accumulate bytes between `PASTE_BEGIN` and `PASTE_END` before decoding UTF-8. A chunk can end in the middle of a Korean syllable. On `RESIZE`, read the new dimensions and begin another frame. On `CLOSE`, leave the loop.
+
+## Wake up and exit
+
+Use `ui.read_event(&term, timeout_ms, fd, &key)` to watch a worker descriptor as well. On `ui.WAKE`, drain the descriptor or stop watching it on EOF or error. Call `ui.close` on every exit path to restore the shell. SIGKILL cannot run cleanup.
