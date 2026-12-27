@@ -188,7 +188,7 @@ pub fn box(f: *Frame, x: i64, y: i64, w: i64, h: i64, color: i64) {
     text(f, x, y, "╭", color)
     text(f, x + w - 1, y, "╮", color)
     text(f, x, y + h - 1, "╰", color)
-    text(f, x + w - 1, y + h - 1, "╯", color)
+    text(f, x + w - 1, y + h - 1, "╯", color);
 }
 
 fn move(b: *Buffer, col: i64, row: i64) {

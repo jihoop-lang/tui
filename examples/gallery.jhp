@@ -10,7 +10,7 @@ fn swatch(f: *ui.Frame, x: i64, y: i64, w: i64, color: i64, name: *u8, active: b
     let fg = if active { 0x121923 } else { color }
     let ink = ui.style(fg, bg, ui.BOLD)
     ui.fill(f, x, y, w, 3, ink)
-    ui.label(f, x, y + 1, w, name, ui.ALIGN_CENTER, ink)
+    ui.label(f, x, y + 1, w, name, ui.ALIGN_CENTER, ink);
 }
 
 fn paint(t: *ui.Session, d: *ui.Screen, choice: i64) -> bool {
@@ -52,7 +52,7 @@ fn paint(t: *ui.Session, d: *ui.Screen, choice: i64) -> bool {
 }
 
 fn main(argc: i64, argv: **u8) -> i64 {
-    if argc == 2 && equal(argv[1], "--version") { put(1, "tui 0.2.0\n"); return 0 }
+    if argc == 2 && equal(argv[1], "--version") { put(1, "tui 0.2.1\n"); return 0 }
     if argc != 1 {
         let help = argc == 2 && (equal(argv[1], "--help") || equal(argv[1], "-h"))
         put(if help { 1 } else { 2 }, "Usage: tui [--help | --version]\n")

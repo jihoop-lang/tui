@@ -1,6 +1,6 @@
 # 첫 프레임 그리기
 
-매니페스트 옆에서 `jihoop add tui git https://github.com/jihoop-lang/tui.git tag v0.2.0`을 실행하세요. 이웃한 저장소는 `jihoop add tui path ../tui`로 연결하세요. 아래 코드를 진입 파일로 저장하고 UTF-8 터미널에서 `jbuild run`을 실행하세요. 키를 누르면 돌아옵니다.
+매니페스트 옆에서 `jihoop add tui git https://github.com/jihoop-lang/tui.git tag v0.2.1`을 실행하세요. 이웃한 저장소는 `jihoop add tui path ../tui`로 연결하세요. 아래 코드를 진입 파일로 저장하고 UTF-8 터미널에서 `jbuild run`을 실행하세요. 키를 누르면 돌아옵니다.
 
 ```jihoop
 import tui as ui
@@ -13,7 +13,7 @@ fn main() -> i64 {
     let f = ui.begin(&display, term.rows, term.cols)
     if f != null {
         let ink = ui.style(0x8edacb, ui.DEFAULT, ui.BOLD)
-        ui.label(f, 0, 0, f.cols, "Hello, 한글", ui.ALIGN_CENTER, ink)
+        ui.label(f, 0, 0, f.cols, "Hello, Jihoop!", ui.ALIGN_CENTER, ink)
         if ui.present(&display, 1) {
             var key = zeroed(ui.Key)
             ui.read_key(&term, -1, &key)
@@ -24,6 +24,10 @@ fn main() -> i64 {
     0
 }
 ```
+
+Jihoop 0.19에서도 `ui.box`를 반환값이 없는 그리기 콜백으로 쓸 수 있어요.
+`ui.label` 앞에 `ui.box(f, 0, 0, f.cols, 3, ink)`를 넣고 레이블을 `1`번 행으로
+옮겨 테두리를 그려 보세요. 너비나 높이가 두 칸보다 작으면 그리지 않습니다.
 
 ## 다음 프레임 그리기
 

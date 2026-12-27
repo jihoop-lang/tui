@@ -8,6 +8,7 @@ group unit "Terminal layout, input and rendering" {
 
     case unicode "Keep combining marks, emoji sequences and flags intact" "unicode"
     case keys "Decode keys, partial escape sequences and bracketed paste" "keys"
+    case borders "Pass box as a drawing procedure, ignoring clipped rectangles" "borders"
     case frames "Emit only changed cells and clear wide glyphs" "frames"
     case labels "Clip and align labels without cutting a grapheme" "labels"
 }

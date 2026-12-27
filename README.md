@@ -1,4 +1,4 @@
-# tui 0.2.0
+# tui 0.2.1
 
 [Manual](https://jihoop-lang.github.io/tui/) · [The Jihoop Project](https://jihoop-lang.github.io/) · [Contributing](https://github.com/jihoop-lang/.github/blob/main/CONTRIBUTING.md)
 
@@ -12,8 +12,8 @@ or third-party runtime dependency.
 ## Try the gallery
 
 `jpm install tui` installs the gallery from a matching GitHub release or
-builds it with jbuild. To install the 0.2.0 binary for your host, run
-`jpm install tui --tag v0.2.0 --binary`. For the source checkout at
+builds it with jbuild. To install the 0.2.1 binary for your host, run
+`jpm install tui --tag v0.2.1 --binary`. For the source checkout at
 `jpm path tui`, use `jpm install tui --source` with jbuild 0.2.0 or later.
 
 Use a UTF-8 terminal on Linux x86-64 or AArch64, Apple Silicon macOS
@@ -67,7 +67,7 @@ If the callback fails, cleanup reaps the child and closes the descriptors.
 ## Draw a frame
 
 In a jihoop project, add the library with
-`jihoop add tui git https://github.com/jihoop-lang/tui.git tag v0.2.0`.
+`jihoop add tui git https://github.com/jihoop-lang/tui.git tag v0.2.1`.
 Commit the generated lockfile. For a sibling checkout, use
 `jihoop add tui path ../tui`. The package entry is [mod.jhp](mod.jhp).
 Existing `import "@tui/tui.jhp" as ui` imports continue to work.
@@ -84,7 +84,7 @@ fn main() -> i64 {
     let f = ui.begin(&display, term.rows, term.cols)
     if f != null {
         let ink = ui.style(0x8edacb, ui.DEFAULT, ui.BOLD)
-        ui.label(f, 0, 0, f.cols, "Hello, 한글", ui.ALIGN_CENTER, ink)
+        ui.label(f, 0, 0, f.cols, "Hello, Jihoop!", ui.ALIGN_CENTER, ink)
         if ui.present(&display, 1) {
             var key = zeroed(ui.Key)
             ui.read_key(&term, -1, &key)

@@ -1,6 +1,6 @@
 # Draw your first frame
 
-Run `jihoop add tui git https://github.com/jihoop-lang/tui.git tag v0.2.0` beside your manifest. For a sibling checkout use `jihoop add tui path ../tui`. Save the program below as the entry and run `jbuild run` in a UTF-8 terminal. Press a key to return.
+Run `jihoop add tui git https://github.com/jihoop-lang/tui.git tag v0.2.1` beside your manifest. For a sibling checkout use `jihoop add tui path ../tui`. Save the program below as the entry and run `jbuild run` in a UTF-8 terminal. Press a key to return.
 
 ```jihoop
 import tui as ui
@@ -13,7 +13,7 @@ fn main() -> i64 {
     let f = ui.begin(&display, term.rows, term.cols)
     if f != null {
         let ink = ui.style(0x8edacb, ui.DEFAULT, ui.BOLD)
-        ui.label(f, 0, 0, f.cols, "Hello, 한글", ui.ALIGN_CENTER, ink)
+        ui.label(f, 0, 0, f.cols, "Hello, Jihoop!", ui.ALIGN_CENTER, ink)
         if ui.present(&display, 1) {
             var key = zeroed(ui.Key)
             ui.read_key(&term, -1, &key)
@@ -24,6 +24,11 @@ fn main() -> i64 {
     0
 }
 ```
+
+In Jihoop 0.19, `ui.box` still works as a drawing callback that returns
+nothing. Add `ui.box(f, 0, 0, f.cols, 3, ink)` before `ui.label` and put the
+label on row `1` to draw a border. A box narrower or shorter than two
+cells is skipped.
 
 ## Draw the next frame
 
