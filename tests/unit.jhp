@@ -2,6 +2,7 @@ import "../mod.jhp" as ui
 import std {
     arena { Buffer }
     bytes { length, equal }
+    testing { expect, expect_equal }
 }
 
 fn contains(b: *Buffer, needle: *u8) -> bool {
@@ -131,6 +132,59 @@ pub fn labels() -> i64 {
 
 // Keep combining marks, emoji sequences and flags intact.
 pub fn test_unicode() = unicode()
+
+fn expect_emoji(s: *u8) {
+    let n = length(s)
+    let g = ui.glyph(s, n)
+    expect(g.safe)
+    expect_equal(g.cells, 2)
+    expect_equal(g.bytes, n)
+    expect_equal(ui.previous(s, n), 0)
+}
+
+// Keep text-style symbols inside joined emoji, even before a variation selector arrives.
+pub fn test_joined() {
+    expect_emoji("👩‍⚕")
+    expect_emoji("👩‍⚕️")
+    expect_emoji("👩‍❤️‍👩")
+    expect_emoji("❤‍🔥")
+    expect_emoji("⛹🏻‍♀️")
+    expect_emoji("🙂‍↔️")
+    expect_emoji("🏳️‍⚧️")
+    let s = "a👩‍⚕️👩‍❤️‍👩"
+    expect_equal(ui.width(s, length(s)), 5)
+    expect_equal(ui.previous(s, length(s)), length("a👩‍⚕️"))
+    // A joiner (U+200D) must not consume malformed input, controls or Hangul.
+    expect_equal(ui.glyph("👩\xe2\x80\x8d\xf0", 8).bytes, 4)
+    expect_equal(ui.glyph("👩\xe2\x80\x8d\x1b", 8).bytes, 4)
+    expect_equal(ui.glyph("한\xe2\x80\x8d글", 9).bytes, 3)
+    expect_equal(ui.glyph("👩\xe2\x80\x8d한", 10).bytes, 4)
+    expect(!ui.glyph("\xe2\x80\x8d", 3).safe)
+    var d = zeroed(ui.Screen)
+    ui.init(&d)
+    let f = ui.begin(&d, 1, 3)
+    expect_equal(ui.label(f, 0, 0, 3, "👩‍⚕️AB", ui.ALIGN_LEFT, 0), 3)
+    expect(contains(ui.encode(&d), "👩‍⚕️…"))
+    ui.destroy(&d)
+}
+
+// Measure default emoji, skin tones and tagged flags as two cells each.
+pub fn test_presentation() {
+    expect_emoji("⌚")
+    expect_emoji("☕")
+    expect_emoji("✨")
+    expect_emoji("⭐")
+    expect_emoji("🆗")
+    expect_emoji("✍🏽")
+    expect_emoji("❤️")
+    expect_equal(ui.glyph("❤", 3).cells, 1)
+    expect_equal(ui.glyph("✍", 3).cells, 1)
+    // England uses a black flag, tag letters gbeng and a cancel tag.
+    let flag: *u8 = "🏴\xf3\xa0\x81\xa7\xf3\xa0\x81\xa2\xf3\xa0\x81\xa5\xf3\xa0\x81\xae\xf3\xa0\x81\xa7\xf3\xa0\x81\xbf"
+    expect_emoji(flag)
+    expect(!ui.glyph(flag + 4, length(flag) - 4).safe)
+    expect_equal(ui.previous(flag, 8), 0)
+}
 
 // Decode keys, partial escape sequences and bracketed paste.
 pub fn test_keys() = keys()

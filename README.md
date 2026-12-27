@@ -134,7 +134,8 @@ untouched. Use `ui.fill` first to color the whole field.
   `present` or take the bytes with `encode`. A repeated identical frame
   emits zero bytes. Use `invalidate` after external terminal output.
 - [Text](src/unicode.jhp) supports wide Hangul and CJK, combining accents
-  and common emoji clusters. Ambiguous characters count as one cell.
+  and common emoji clusters. Joined emoji such as `👩‍⚕️` and flags such
+  as `🇰🇷` each take two cells. Ambiguous characters count as one cell.
   Widths can differ across terminals and Unicode versions. Control
   characters and malformed sequences render as question marks. Expand
   tabs and split lines in the application before drawing.

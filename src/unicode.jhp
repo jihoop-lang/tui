@@ -39,23 +39,65 @@ pub fn printable(cp: i64) -> bool {
         !(cp >= 0x2066 && cp <= 0x2069)
 }
 
+fn skin_tone(cp: i64) -> bool { cp >= 0x1f3fb && cp <= 0x1f3ff }
+
+fn bmp_modifier_base(cp: i64) -> bool {
+    cp == 0x261d || cp == 0x26f9 || (cp >= 0x270a && cp <= 0x270d)
+}
+
+fn tag(cp: i64) -> bool { cp >= 0xe0020 && cp <= 0xe007f }
+
 fn mark(cp: i64) -> bool {
     (cp >= 0x300 && cp <= 0x36f) || (cp >= 0x1160 && cp <= 0x11ff) ||
     (cp >= 0x1ab0 && cp <= 0x1aff) || (cp >= 0x1dc0 && cp <= 0x1dff) ||
     (cp >= 0x20d0 && cp <= 0x20ff) || (cp >= 0xfe00 && cp <= 0xfe0f) ||
-    (cp >= 0xfe20 && cp <= 0xfe2f) || (cp >= 0x1f3fb && cp <= 0x1f3ff) ||
+    (cp >= 0xfe20 && cp <= 0xfe2f) || skin_tone(cp) ||
     (cp >= 0xe0100 && cp <= 0xe01ef)
 }
 
 fn regional(cp: i64) -> bool { cp >= 0x1f1e6 && cp <= 0x1f1ff }
 
+// Symbols with default emoji presentation outside the main pictograph
+// blocks (Unicode Emoji 15.1, emoji-data.txt). Regional indicators pair up
+// in glyph so that a flag still takes just two cells.
+fn emoji_symbol(cp: i64) -> bool {
+    if cp >= 0x1f004 && cp < 0x1f300 {
+        return cp == 0x1f004 || cp == 0x1f0cf || cp == 0x1f18e ||
+            (cp >= 0x1f191 && cp <= 0x1f19a) || cp == 0x1f201 || cp == 0x1f21a ||
+            cp == 0x1f22f || (cp >= 0x1f232 && cp <= 0x1f236) ||
+            (cp >= 0x1f238 && cp <= 0x1f23a) || cp == 0x1f250 || cp == 0x1f251
+    }
+    if cp < 0x231a || cp > 0x2b55 { return false }
+    cp == 0x231a || cp == 0x231b || (cp >= 0x23e9 && cp <= 0x23ec) ||
+    cp == 0x23f0 || cp == 0x23f3 || cp == 0x25fd || cp == 0x25fe ||
+    cp == 0x2614 || cp == 0x2615 || (cp >= 0x2648 && cp <= 0x2653) ||
+    cp == 0x267f || cp == 0x2693 || cp == 0x26a1 || cp == 0x26aa || cp == 0x26ab ||
+    cp == 0x26bd || cp == 0x26be || cp == 0x26c4 || cp == 0x26c5 || cp == 0x26ce ||
+    cp == 0x26d4 || cp == 0x26ea || cp == 0x26f2 || cp == 0x26f3 || cp == 0x26f5 ||
+    cp == 0x26fa || cp == 0x26fd || cp == 0x2705 || cp == 0x270a || cp == 0x270b ||
+    cp == 0x2728 || cp == 0x274c || cp == 0x274e || (cp >= 0x2753 && cp <= 0x2755) ||
+    cp == 0x2757 || (cp >= 0x2795 && cp <= 0x2797) || cp == 0x27b0 || cp == 0x27bf ||
+    cp == 0x2b1b || cp == 0x2b1c || cp == 0x2b50 || cp == 0x2b55
+}
+
+// A symbol in emoji-zwj-sequences.txt can be narrow on its own, e.g. the
+// medical symbol in 👩‍⚕️. A stream may not have the variation selector yet.
+fn emoji_component(cp: i64) -> bool {
+    if cp >= 0x1f300 && cp <= 0x1faff { return !skin_tone(cp) }
+    cp == 0x2194 || cp == 0x2195 || cp == 0x2620 || cp == 0x2640 ||
+    cp == 0x2642 || cp == 0x2695 || cp == 0x2696 || cp == 0x26a7 ||
+    cp == 0x26d3 || cp == 0x26f9 || cp == 0x2708 || cp == 0x2744 ||
+    cp == 0x2764 || cp == 0x27a1 || cp == 0x2b1b
+}
+
 fn wide(cp: i64) -> bool {
-    (cp >= 0x1100 && cp <= 0x115f) || cp == 0x2329 || cp == 0x232a ||
+    if cp < 0x1100 { return false }
+    cp <= 0x115f || cp == 0x2329 || cp == 0x232a ||
     (cp >= 0x2e80 && cp <= 0xa4cf) || (cp >= 0xac00 && cp <= 0xd7a3) ||
     (cp >= 0xf900 && cp <= 0xfaff) || (cp >= 0xfe10 && cp <= 0xfe19) ||
     (cp >= 0xfe30 && cp <= 0xfe6f) || (cp >= 0xff01 && cp <= 0xff60) ||
     (cp >= 0xffe0 && cp <= 0xffe6) || (cp >= 0x1f300 && cp <= 0x1faff) ||
-    (cp >= 0x20000 && cp <= 0x3fffd)
+    (cp >= 0x20000 && cp <= 0x3fffd) || emoji_symbol(cp)
 }
 
 pub struct Glyph {
@@ -72,23 +114,30 @@ pub fn glyph(s: *u8, n: i64) -> Glyph {
     let cp = scalar(s, n)
     g.bytes = scalar_bytes(cp)
     g.cells = 1
-    if !printable(cp) || mark(cp) || cp == 0x200d { return g }
+    if !printable(cp) || mark(cp) || tag(cp) || cp == 0x200d { return g }
     g.safe = true
     if wide(cp) { g.cells = 2 }
     var pair = regional(cp)
     while g.bytes < n {
         if s[g.bytes] < 128 { break }
         let part = scalar(s + g.bytes, n - g.bytes)
-        if part == 0x200d && g.bytes + 3 < n && g.cells == 2 {
+        if part == 0x200d && g.bytes + 3 < n && emoji_component(cp) {
             let next = scalar(s + g.bytes + 3, n - g.bytes - 3)
-            if !wide(next) { break }
+            if !emoji_component(next) { break }
+            g.cells = 2
             g.bytes += 3 + scalar_bytes(next)
         } else if pair && regional(part) {
             g.cells = 2
             pair = false
             g.bytes += 4
+        } else if cp == 0x1f3f4 && part >= 0xe0061 && part <= 0xe007a {
+            // Subdivision flags append lowercase tag letters to a black flag.
+            g.bytes += 4
+        } else if cp == 0x1f3f4 && part == 0xe007f && g.bytes > 4 {
+            g.bytes += 4
+            break
         } else if mark(part) {
-            if part == 0xfe0f { g.cells = 2 }
+            if part == 0xfe0f || (skin_tone(part) && bmp_modifier_base(cp)) { g.cells = 2 }
             g.bytes += scalar_bytes(part)
         } else { break }
     }
@@ -102,7 +151,8 @@ pub fn previous(s: *u8, end: i64) -> i64 {
     while p > 0 && (s[p] & 0xc0) == 0x80 { p -= 1 }
     let cp = scalar(s + p, end - p)
     if cp < 0 || p + scalar_bytes(cp) != end { return end - 1 }
-    if !mark(cp) && !regional(cp) && (p < 3 || scalar(s + p - 3, 3) != 0x200d) { return p }
+    if !mark(cp) && !regional(cp) && !tag(cp) &&
+        (p < 3 || scalar(s + p - 3, 3) != 0x200d) { return p }
     // Use the forward boundary rule for sequences with ambiguous starts.
     while p > 0 && s[p - 1] != 10 { p -= 1 }
     while p < end {

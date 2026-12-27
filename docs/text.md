@@ -16,3 +16,15 @@ Each Korean syllable below takes two cells. The ellipsis takes one. With four ce
 | 4 | 한… | 3 |
 | 5 | 한글… | 5 |
 | 6 | 한글판 | 6 |
+
+## Move by glyph
+
+`👩‍⚕️` contains a woman, a joiner, a medical symbol and a variation
+selector. Together they occupy two cells. A three-cell field displays
+`👩‍⚕️AB` as `👩‍⚕️…`. Flags and emoji with skin tone modifiers also take
+two cells.
+
+Use `ui.glyph(s, n).bytes` to advance over the first glyph in a UTF-8
+slice. To move backward from byte offset `end`, use `ui.previous(s, end)`.
+Both follow the same boundaries as `ui.label`, so Backspace can delete the
+entire emoji in one step.
