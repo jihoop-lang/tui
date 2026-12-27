@@ -11,64 +11,68 @@ or third-party runtime dependency.
 
 ## Try the gallery
 
-`jpm install tui` installs the gallery from a matching GitHub release or
-builds it with jbuild. To install the 0.2.1 binary for your host, run
-`jpm install tui --tag v0.2.1 --binary`. For the source checkout at
-`jpm path tui`, use `jpm install tui --source` with jbuild 0.2.0 or later.
+Use a [Jihoop build from main](https://github.com/jihoop-lang/jihoop/tree/main)
+and Git. The catalog and project tasks were added after the `v0.19.0` tag.
+Check for the catalog and install the gallery with its license.
 
-Use a UTF-8 terminal on Linux x86-64 or AArch64, Apple Silicon macOS
-or Windows x64. On Windows use a VT-capable console such as Windows
-Terminal and run `out/tui.exe`. Use [Jihoop 0.16.0](https://github.com/jihoop-lang/jihoop)
-or later and the matching libraries for `std.terminal.read_input`, `std.time`
-and `libjihoop.platform.os_retryable_io`.
+```sh
+jihoop tool search tui
+jihoop install tui
+jihoop tool run tui -- --version
+jihoop tool run tui
+```
 
-Use [jbuild 0.2.0](https://github.com/jihoop-lang/jbuild) or later for builds and tests.
+The short name selects `main`. The explicit command is
+`jihoop install https://github.com/jihoop-lang/tui.git --branch main`.
+Use `jihoop tool path tui` to find the installed executable.
+
+For development, run the gallery in a UTF-8 terminal on Linux x86-64 or
+AArch64, Apple Silicon macOS or Windows x64. On Windows choose a VT-capable
+console such as Windows Terminal and run `out/tui.exe`.
 
 ```sh
 git clone https://github.com/jihoop-lang/tui.git
 cd tui
-jbuild build
+jihoop build --offline
 out/tui --version
 out/tui
 ```
 
 Select a color with **←** and **→** or **Shift+Tab** and **Tab**. Resize
 the terminal down to 24 × 13 to see labels shorten. Quit with **q**.
-jbuild uses `JIHOOP` if set to an absolute compiler path, then checks
-`../jihoop/out/jihoop` and finally `jihoop` on PATH. Run `jbuild test unit hosts` on any native host.
-On Linux `jbuild test` also runs PTY tests with [Jihoop Script](https://github.com/jihoop-lang/jihoop-script) at `-O0` and `-O3`.
 
-Use `jbuild test --list` to see every case and its location in the [test plan](build.jbuild).
-Read the setup and expectations with `jbuild test --show unit/unicode`.
-Run `jbuild test unit/unicode` for just that case or `jbuild test unit` for the group.
+## Test the library
 
-The [terminal test helpers](testing/terminal.jhps) use a Script runtime with
-record results, `read_fd` and `write_fd`. Create `let take = frame_reader(fd)`
-once per connection, then call `take(b"ready")` to read through a marker.
-The next call starts with the remaining bytes. `pipe_ends()` returns the
-read and write descriptors in that order.
+Use `jihoop test --list` to browse the [groups](tests/main.jhp) and
+`jihoop test --show unit/unicode` to see the source. Select a case with
+`jihoop test unit/unicode` or a group with `jihoop test unit`. On any
+desktop host, `jihoop ci desktop --offline` runs the portable cases at
+both optimization levels. On Linux, `jihoop ci --offline` also exercises
+real pseudo-terminals and pipes.
 
-`session(cols, rows, interact, argv=["./tool", "a b"])` runs a command and
-checks that it restores the terminal. Supply an explicit executable path,
-a list of arguments and optional `env` and `cwd` values. The default command
-is `./pty-program` with an empty environment. Arguments go directly to
-`execve` through Script's `CString` and `Argv` types. No shell is involved.
+The Linux [terminal fixtures](testing/terminal.jhp) accept a task context,
+an argument list and a working directory. Use `term.open(ctx, words, dir,
+term.Terminal, 89, 29)` to open a session. The child inherits the context's
+environment. Use `clear_env` and `set_env` on a copy to isolate it.
+Call `term.until(child.frames, "ready")` for each marker. It keeps the
+remaining bytes for the next read. Send keys with
+`term.send(ctx.mem, child.writer, "q")` and call `term.finish(child)` to
+check the exit code and restored modes. Call `term.close(child)` to stop
+an unfinished session and release its descriptors.
+For startup measurements, `child.started_ns` records `std.time.monotonic_ns()`
+immediately before launch, after setting up the terminal or pipes.
 
-For custom sessions, import `with_cleanup` from
-`@std/testing.jhps`. Inside its callback, `terminal_pair(defer, cols, rows)`
-returns the master, slave and a function to close the slave early.
-`start_child(defer, argv, slave, slave, slave, controlling=true)` starts a
-session leader and returns its PID. For pipes, `piped_child(defer, argv)`
-returns the PID, reader, writer and a function to send EOF. Pass
-`diagnostic=true` to read stderr and discard stdout.
-`wait_child(pid)` returns the raw wait status.
-If the callback fails, cleanup reaps the child and closes the descriptors.
+Use `term.Pipes` for ordinary streams or `term.Diagnostics` for stderr.
+`term.close_input(child)` sends EOF. `term.wait_child(child, 4000)` returns
+the raw wait status. See [pipes](tests/pipes.jhp) and
+[gallery sessions](tests/terminal.jhp) for working examples.
 
 ## Draw a frame
 
-In a jihoop project, add the library with
+Run `jihoop add tui` inside your project to use the library from `main`.
+To select version 0.2.1 instead, use
 `jihoop add tui git https://github.com/jihoop-lang/tui.git tag v0.2.1`.
-Commit the generated lockfile. For a sibling checkout, use
+Commit `project.jhp` and `jihoop.lock`. For a sibling checkout, use
 `jihoop add tui path ../tui`. The package entry is [mod.jhp](mod.jhp).
 Existing `import "@tui/tui.jhp" as ui` imports continue to work.
 This program waits for a key after drawing.

@@ -1,0 +1,18 @@
+import std.build { Context, program, jihoop }
+import std.testing { expect_command, expect_image, exact }
+
+// Refuse raw mode on redirected streams and emit no escape sequences.
+pub fn test_redirected(ctx: *Context) {
+    let gallery = program(ctx, "examples/gallery.jhp", format(ctx.mem, f"{ctx.tmp}/gallery"))
+    expect_command(ctx, [gallery], 1, exact(""), exact("Run the gallery in a terminal.\n"))
+}
+
+// Compile the gallery with Apple and Windows console backends.
+pub fn test_desktop(ctx: *Context) {
+    for target in ["aarch64-macos", "x86_64-windows"] {
+        let name = str(target)
+        let gallery = format(ctx.mem, f"{ctx.tmp}/gallery-{name}")
+        jihoop(ctx, ["build", "--offline", "--project", "--target", name, "-o", gallery])
+        expect_image(gallery, name)
+    }
+}

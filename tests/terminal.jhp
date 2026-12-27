@@ -1,0 +1,78 @@
+import "../testing/terminal.jhp" as term
+import "../testing/pty.jhp" as pty
+import std.build { Context, program, clear_env, entries }
+import std.testing { expect, expect_equal, expect_command, exact }
+import std.text { contains }
+
+fn open(ctx: *Context, wake: bool) -> *term.Child {
+    let source = if wake { "tests/wake.jhp" } else { "examples/gallery.jhp" }
+    let path = program(ctx, str(source), format(ctx.mem, f"{ctx.tmp}/test program"))
+    clear_env(ctx)
+    term.open(ctx, [path], ctx.tmp, if wake { term.Wake } else { term.Terminal }, 89, 29)
+}
+
+// Wake a blocking session from a worker pipe.
+pub fn test_wake(ctx: *Context) {
+    let child = open(ctx, true)
+    term.until(child.frames, "asleep");
+    term.send(ctx.mem, child.wake, "*")
+    term.finish(child)
+}
+
+// Reap the child and close every descriptor if a session ends early.
+pub fn test_cleanup(ctx: *Context) {
+    let before = entries(ctx, "/proc/self/fd").len
+    let child = open(ctx, true)
+    let pid = child.pid
+    term.until(child.frames, "asleep");
+    term.close(child)
+    expect(pid > 0 && pty.finished(pid) == -2)
+    expect_equal(entries(ctx, "/proc/self/fd").len, before)
+}
+
+// Print the gallery version without a terminal.
+pub fn test_version(ctx: *Context) {
+    let path = program(ctx, "examples/gallery.jhp", format(ctx.mem, f"{ctx.tmp}/gallery"))
+    ctx.timeout_ms = 4000
+    expect_command(ctx, [path, "--version"], 0, exact("tui 0.2.1\n"), exact(""))
+}
+
+fn resize(child: *term.Child, cols: i64, rows: i64) {
+    expect(pty.resize(child.slave, cols, rows) == 0 && pty.send_signal(child.pid, 28) == 0)
+}
+
+fn gallery(ctx: *Context, stop: bool) {
+    let child = open(ctx, false)
+    let fd = child.master
+    let frames = child.frames
+    let initial = term.until(frames, "jihoop-lang/tui")
+    expect(contains(initial, "한글") && (pty.modes(child.slave, 1) & (2 << 32)) == 0)
+    term.send(ctx.mem, fd, "\x1b[")
+    term.send(ctx.mem, fd, "C")
+    let changed = term.until(frames, "Apricot")
+    expect(changed.len < initial.len && !contains(changed, "Hello"))
+    resize(child, 24, 13)
+    let compact = term.until(frames, "q Quit")
+    expect(contains(compact, "한글") && contains(compact, "Apri…") && !contains(compact, "Apricot"))
+    term.send(ctx.mem, fd, "\x1b[Z")
+    term.until(frames, "Mint");
+    term.send(ctx.mem, fd, "\t")
+    term.until(frames, "Apri…");
+    resize(child, 36, 10)
+    term.until(frames, "Enlarge");
+    resize(child, 92, 20)
+    term.until(frames, "jihoop-lang/tui");
+    term.send(ctx.mem, fd, "\x1b[200~q\x03\x1b[20")
+    term.send(ctx.mem, fd, "1~\x1b[D")
+    term.until(frames, "Mint");
+    if stop { expect(pty.send_signal(child.pid, 15) == 0) }
+    else { term.send(ctx.mem, fd, "q") }
+    term.until(frames, "\x1b[?1049l");
+    term.finish(child)
+}
+
+// Resize, paste, tab through colors, redraw changed cells and quit with q.
+pub fn test_gallery(ctx: *Context) { gallery(ctx, false) }
+
+// Restore the terminal after resizing, pasting and receiving SIGTERM.
+pub fn test_signal(ctx: *Context) { gallery(ctx, true) }

@@ -1,3 +1,0 @@
-target "aarch64-macos"
-target "x86_64-windows"
-copy "LICENSE" "LICENSE"

@@ -1,0 +1,4 @@
+import std.build { Context, project }
+
+// Build the gallery for the selected target.
+pub fn build(ctx: *Context) { project(ctx) }

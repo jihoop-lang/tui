@@ -1,4 +1,0 @@
-package "tui" {
-    version "0.2.1"
-    entry "examples/gallery.jhp"
-}

@@ -1,0 +1,251 @@
+// Linux integration fixtures shared by tui and applications that need
+// a real terminal or a persistent child with separate input and output.
+import "pty.jhp" as pty
+import libjihoop.linux { os_wait_fd, os_read, os_write_pipe, os_close, POLLIN }
+import std.arena { Arena, Buffer, alloc_one, buffer, reserve }
+import std.result { Result, Ok, Err }
+import std.slice { clone }
+import std.string { to_c, view }
+import std.task { Context, try_command }
+import std.testing { fail, expect }
+import std.text { index_of }
+import std.option { Some, None }
+import std.time { millis, sleep_ms, monotonic_ns }
+
+pub struct Frames { fd: i64, storage: *Buffer, start: i64 }
+
+// Keep exactly one reader for each connection. Earlier frames remain
+// valid until the arena is released, including bytes after an embedded NUL.
+pub fn frame_reader(mem: *Arena, fd: i64) -> *Frames {
+    let frames = alloc_one(Frames, mem)
+    frames.fd = fd
+    frames.storage = buffer(mem)
+    frames
+}
+
+// Return the byte count, zero on EOF, or a negative status on timeout
+// (-110) or a failed read. Retry interrupted calls within one deadline.
+pub fn read_fd(fd: i64, dst: *u8, count: i64, timeout_ms: i64) -> i64 {
+    if timeout_ms < 0 || timeout_ms > 2147483647 || count <= 0 { return -22 }
+    let deadline = millis() + timeout_ms
+    var remaining = timeout_ms
+    while remaining >= 0 {
+        let ready = os_wait_fd(fd, POLLIN, remaining)
+        if ready == 0 { return -110 }
+        if ready < 0 && ready != -4 { return ready }
+        if ready > 0 {
+            let n = os_read(fd, dst, count)
+            if n != -4 && n != -11 { return n }
+        }
+        remaining = deadline - millis()
+    }
+    -110
+}
+
+pub fn take(frames: *Frames, marker: str, timeout_ms: i64) -> Result(str, str) {
+    if marker.len == 0 { return Err("empty terminal marker") }
+    if timeout_ms < 0 || timeout_ms > 2147483647 { return Err("invalid terminal timeout") }
+    let deadline = millis() + timeout_ms
+    let data = frames.storage
+    var start = frames.start
+    while true {
+        let bytes = view(data)
+        match index_of(str(bytes[start..]), marker) {
+            Some(at) => {
+                let end = start + at + marker.len
+                let frame = str(bytes[frames.start..end])
+                frames.start = end
+                return Ok(frame)
+            }
+            None => {}
+        }
+        // Only an incomplete suffix can still match across the boundary.
+        if data.len - marker.len + 1 > start { start = data.len - marker.len + 1 }
+        let left = deadline - millis()
+        if left < 0 { return Err("timeout") }
+        reserve(data, 4096)
+        let n = read_fd(frames.fd, data.data + data.len, 4096, left)
+        if n == -110 { return Err("timeout") }
+        if n == 0 { return Err("end of stream") }
+        if n < 0 { return Err("terminal read failed") }
+        data.len += n
+    }
+    Err("unreachable")
+}
+
+pub fn until(frames: *Frames, marker: str) -> str {
+    match take(frames, marker, 4000) {
+        Ok(frame) => frame
+        Err(error) => {
+            let bytes = view(frames.storage)
+            let start = if bytes.len - frames.start > 200 { bytes.len - 200 } else { frames.start }
+            let tail = str(bytes[start..])
+            fail(format(frames.storage.arena, f"{error} waiting for {marker} in {tail}"))
+            ""
+        }
+    }
+}
+
+pub fn send(mem: *Arena, fd: i64, data: str) {
+    let bytes = clone(u8, mem, data)
+    var sent = 0
+    while sent < bytes.len {
+        let n = os_write_pipe(fd, bytes.data + sent, bytes.len - sent)
+        if n == -4 { continue }
+        if n <= 0 { fail("terminal write failed") }
+        sent += n
+    }
+}
+
+pub type Mode = Terminal | Controlling | Wake | Capture | Pipes | Diagnostics
+
+// reader/writer may refer to the same descriptor as master. The session
+// owns every descriptor until close, unless close_input/close_slave is used.
+pub struct Child {
+    pid: i64, master: i64, slave: i64, reader: i64, writer: i64, wake: i64
+    started_ns: i64
+    frames: *Frames
+    original: [5]i64
+}
+
+pub fn attributes(fd: i64) -> [5]i64 {
+    var result = zeroed([5]i64)
+    for i in 0..5 { result[i] = pty.modes(fd, i) }
+    result
+}
+
+fn drop(fd: i64) {
+    if fd >= 0 { os_close(fd); }
+}
+
+pub fn close_input(child: *Child) {
+    if child.writer == child.master { fail("cannot half-close a terminal") }
+    drop(child.writer)
+    child.writer = -1
+}
+
+pub fn close_slave(child: *Child) {
+    drop(child.slave)
+    child.slave = -1
+}
+
+// Return raw wait status. A negative value means timeout or no live handle.
+pub fn wait_child(child: *Child, timeout_ms: i64) -> i64 {
+    if child.pid <= 0 || timeout_ms < 0 || timeout_ms > 2147483647 { return -2 }
+    let deadline = millis() + timeout_ms
+    while true {
+        let result = pty.finished(child.pid)
+        if result != -1 { child.pid = -1; return result }
+        if millis() >= deadline { return -1 }
+        sleep_ms(5);
+    }
+    -1
+}
+
+// Always reap a live child. Poll before signaling so a reaped PID is never reused.
+pub fn close(child: *Child) {
+    if child.pid > 0 && wait_child(child, 0) == -1 {
+        pty.send_signal(child.pid, 9);
+        wait_child(child, 4000);
+    }
+    if child.reader != child.master { drop(child.reader) }
+    if child.writer != child.master { drop(child.writer) }
+    drop(child.master)
+    drop(child.wake)
+    close_slave(child)
+    child.master = -1
+    child.reader = -1
+    child.writer = -1
+    child.wake = -1
+}
+
+fn failed(child: *Child, reason: str) -> Result(*Child, str) {
+    close(child)
+    Err(reason)
+}
+
+// Use a copy of ctx and clear_env for an empty environment. All words
+// and the working directory are validated before allocating descriptors.
+pub fn try_open(ctx: *Context, words: []str, cwd: str, mode: Mode, cols: i64, rows: i64) -> Result(*Child, str) {
+    let cwd_path = to_c(ctx.mem, cwd)
+    if cwd_path == null || cwd.len == 0 { return Err("invalid child directory") }
+    var cmd = match try_command(ctx, words) {
+        Ok(command) => command
+        Err(message) => { return Err(message) }
+    }
+    cmd.cwd = cwd_path
+    let c = alloc_one(Child, ctx.mem)
+    c.master = -1
+    c.slave = -1
+    c.reader = -1
+    c.writer = -1
+    c.wake = -1
+    var temporary = -1
+    if mode == Pipes || mode == Diagnostics {
+        let input = pty.worker_pipe()
+        if !input.open { return failed(c, "cannot open input pipe") }
+        c.writer = input.write_fd
+        let output = pty.worker_pipe()
+        if !output.open {
+            drop(input.read_fd)
+            return failed(c, "cannot open output pipe")
+        }
+        c.reader = output.read_fd
+        cmd.stdin = input.read_fd
+        cmd.stdout = if mode == Diagnostics { -1 } else { output.write_fd }
+        cmd.stderr = if mode == Diagnostics { output.write_fd } else { 2 }
+        c.started_ns = monotonic_ns()
+        c.pid = pty.spawn(&cmd, false)
+        drop(input.read_fd)
+        drop(output.write_fd)
+    } else {
+        if cols <= 0 || cols > 65535 || rows <= 0 || rows > 65535 { return failed(c, "invalid terminal size") }
+        c.master = pty.master_fd()
+        if c.master < 0 { return failed(c, "cannot open PTY master") }
+        c.slave = pty.slave_fd(c.master)
+        if c.slave < 0 { return failed(c, "cannot open PTY slave") }
+        if pty.resize(c.slave, cols, rows) != 0 { return failed(c, "cannot resize PTY") }
+        c.original = attributes(c.slave)
+        c.reader = c.master
+        c.writer = c.master
+        cmd.stdin = c.slave
+        cmd.stdout = c.slave
+        cmd.stderr = c.slave
+        if mode == Wake || mode == Capture {
+            let pair = pty.worker_pipe()
+            if !pair.open { return failed(c, "cannot open worker pipe") }
+            if mode == Wake {
+                c.wake = pair.write_fd
+                temporary = pair.read_fd
+                cmd.stderr = temporary
+            } else {
+                c.reader = pair.read_fd
+                temporary = pair.write_fd
+                cmd.stdout = temporary
+                cmd.stderr = 2
+            }
+        }
+        c.started_ns = monotonic_ns()
+        c.pid = pty.spawn(&cmd, mode == Controlling)
+        drop(temporary)
+    }
+    if c.pid <= 0 { return failed(c, "cannot start child") }
+    c.frames = frame_reader(ctx.mem, c.reader)
+    Ok(c)
+}
+
+pub fn open(ctx: *Context, words: []str, cwd: str, mode: Mode, cols: i64, rows: i64) -> *Child {
+    match try_open(ctx, words, cwd, mode, cols, rows) {
+        Ok(child) => child
+        Err(error) => { fail(error); null }
+    }
+}
+
+// Check normal completion and the program's own terminal restoration.
+pub fn finish(child: *Child) {
+    let status = wait_child(child, 4000)
+    let restored = child.slave < 0 || child.original == attributes(child.slave)
+    close(child)
+    expect(status == 0)
+    expect(restored)
+}

@@ -128,3 +128,18 @@ pub fn labels() -> i64 {
     ui.destroy(&d)
     0
 }
+
+// Keep combining marks, emoji sequences and flags intact.
+pub fn test_unicode() = unicode()
+
+// Decode keys, partial escape sequences and bracketed paste.
+pub fn test_keys() = keys()
+
+// Draw borders and ignore clipped rectangles.
+pub fn test_borders() = borders()
+
+// Emit only changed cells and clear wide glyphs.
+pub fn test_frames() = frames()
+
+// Clip and align labels without cutting a grapheme.
+pub fn test_labels() = labels()

@@ -9,65 +9,66 @@ jihoop으로 만든 터미널 UI 라이브러리입니다. 키 입력과 붙여�
 
 ## 실행하기
 
-`jpm install tui`는 일치하는 GitHub 릴리스에서 갤러리를 받거나 jbuild로
-빌드합니다. 현재 환경에 맞는 0.2.1 바이너리를 설치하려면
-`jpm install tui --tag v0.2.1 --binary`를 실행하세요. `jpm path tui`로 소스도
-찾아보려면 jbuild 0.2.0 이상에서 `jpm install tui --source`를 사용하세요.
+[Jihoop의 main 브랜치](https://github.com/jihoop-lang/jihoop/tree/main)에서
+빌드한 컴파일러와 Git을 준비하세요. 카탈로그와 프로젝트 작업은 `v0.19.0`
+태그 이후에 추가됐습니다. 카탈로그에서 갤러리를 확인하고 라이선스와 함께 설치하세요.
+
+```sh
+jihoop tool search tui
+jihoop install tui
+jihoop tool run tui -- --version
+jihoop tool run tui
+```
+
+짧은 이름은 `main` 브랜치를 선택합니다. 주소와 브랜치를 직접 지정하려면
+`jihoop install https://github.com/jihoop-lang/tui.git --branch main`을
+사용하세요. `jihoop tool path tui`로 설치된 실행 파일의 경로를 확인할 수 있습니다.
 
 리눅스 x86-64·AArch64, Apple Silicon macOS, Windows x64의 UTF-8 터미널에서
 실행하세요. Windows에서는 Windows Terminal처럼 VT를 지원하는 콘솔에서
-`out/tui.exe`를 실행합니다. `std.terminal.read_input`, `std.time`,
-`libjihoop.platform.os_retryable_io`를 사용하므로 [Jihoop 0.16.0](https://github.com/jihoop-lang/jihoop)
-이상과 같은 버전의 라이브러리가 필요합니다.
-
-빌드와 테스트에는 [jbuild 0.2.0](https://github.com/jihoop-lang/jbuild) 이상을 사용하세요.
+`out/tui.exe`를 실행합니다.
 
 ```sh
 git clone https://github.com/jihoop-lang/tui.git
 cd tui
-jbuild build
+jihoop build --offline
 out/tui --version
 out/tui
 ```
 
 **←**와 **→** 또는 **Shift+Tab**과 **Tab**으로 색을 고르고 **q**로 종료합니다.
 터미널을 24 × 13까지 줄이면 긴 이름이 자동으로 줄어듭니다.
-jbuild는 `JIHOOP`에 지정한 컴파일러의 절대 경로, `../jihoop/out/jihoop`,
-`PATH`의 `jihoop` 순서로 찾습니다. 모든 네이티브 호스트에서 `jbuild test unit hosts`로 검사할 수 있습니다.
-리눅스에서는 `jbuild test`가 [Jihoop Script](https://github.com/jihoop-lang/jihoop-script)와 가상 터미널을
-이용해 `-O0`과 `-O3`에서 검사합니다.
 
-[테스트 계획](build.jbuild)에 등록된 검사와 파일 위치는 `jbuild test --list`로 확인합니다.
-`jbuild test --show unit/unicode`로 준비 과정과 기대 결과를 읽은 뒤
-`jbuild test unit/unicode`로 한 항목을, `jbuild test unit`로 묶음을 실행하세요.
+## 라이브러리 검사하기
 
-[터미널 테스트 도구](testing/terminal.jhps)는 레코드 반환과 `read_fd`, `write_fd`를
-지원하는 Script를 사용합니다. 연결마다 `let take = frame_reader(fd)`를 한 번
-실행한 뒤 `take(b"ready")`로 표시까지 읽으세요. 표시 뒤의 바이트는 다음
-호출에 사용합니다. `pipe_ends()`는 읽기와 쓰기 순서로 파일 번호를 반환합니다.
+`jihoop test --list`로 [검사 목록](tests/main.jhp)을 살피고
+`jihoop test --show unit/unicode`로 코드를 읽어 보세요.
+`jihoop test unit/unicode`로 한 항목을, `jihoop test unit`으로 묶음을 실행합니다.
+`jihoop ci desktop --offline`은 모든 데스크톱에서 두 최적화 수준을 검사합니다.
+리눅스에서 `jihoop ci --offline`을 실행하면 가상 터미널과 파이프도 검사합니다.
 
-`session(cols, rows, interact, argv=["./tool", "a b"])`는 명령을 실행하고
-터미널 복구를 확인합니다. 실행 파일 경로와 인자 목록을 주고 필요하면 `env`와
-`cwd`를 지정하세요. 기본값은 빈 환경에서 `./pty-program`을 실행하는 것입니다.
-Script의 `CString`과 `Argv`를 통해 셸을 거치지 않고 `execve`에 인자를 넘깁니다.
+리눅스용 [터미널 도구](testing/terminal.jhp)는 작업 문맥, 인자 목록, 작업 디렉터리를
+받습니다. `term.open(ctx, words, dir, term.Terminal, 89, 29)`로 세션을 엽니다.
+자식은 작업 문맥의 환경을 물려받습니다. 환경을 따로 구성하려면 문맥을 복사해
+`clear_env`와 `set_env`를 사용하세요. `term.until(child.frames, "ready")`는
+표시 다음의 바이트를 보관했다가 다음 호출에 사용합니다.
+`term.send(ctx.mem, child.writer, "q")`로 키를 보내고 `term.finish(child)`로
+종료 상태와 터미널 복구를 확인합니다. 세션을 중단할 때는 `term.close(child)`로
+자식을 종료하고 파일 번호를 정리하세요.
+시작 시간을 측정할 때는 터미널이나 파이프 설정을 마치고 자식을 실행하기
+직전에 `std.time.monotonic_ns()` 값을 기록한 `child.started_ns`를 사용하세요.
 
-세션을 직접 구성할 때는 `@std/testing.jhps`에서 `with_cleanup`을
-가져오세요. 콜백 안에서 `terminal_pair(defer, cols, rows)`를 호출하면 마스터와
-슬레이브, 슬레이브를 미리 닫는 함수를 받습니다.
-`start_child(defer, argv, slave, slave, slave, controlling=true)`는
-세션 리더를 시작하고 PID를 반환합니다. 파이프를 쓸 때는 `piped_child(defer, argv)`가
-프로그램을 실행하고 PID와 읽기, 쓰기 파일 번호, EOF를 보내는 함수를 반환합니다.
-`diagnostic=true`를 주면 표준 출력을 버리고 표준 오류를 읽습니다.
-`wait_child(pid)`는 원시 대기 상태를 반환합니다. 콜백이 실패해도 자식 프로세스를
-회수하고 열린 파일을 닫습니다.
+일반 스트림은 `term.Pipes`, 표준 오류는 `term.Diagnostics`를 사용합니다.
+`term.close_input(child)`로 입력을 끝내면 `term.wait_child(child, 4000)`이
+원시 대기 상태를 반환합니다. [파이프](tests/pipes.jhp)와
+[갤러리 세션](tests/terminal.jhp)에 예제가 있습니다.
 
 ## 내 프로그램에서 쓰기
 
-프로젝트에서 아래 명령을 실행하고 생성된 잠금 파일을 커밋하세요.
-
-```sh
-jihoop add tui git https://github.com/jihoop-lang/tui.git tag v0.2.1
-```
+프로젝트에서 `jihoop add tui`를 실행하면 `main` 브랜치의 라이브러리를
+가져옵니다. 0.2.1 버전을 고르려면
+`jihoop add tui git https://github.com/jihoop-lang/tui.git tag v0.2.1`을
+사용하세요. `project.jhp`와 `jihoop.lock`을 함께 커밋하세요.
 
 바로 옆 디렉터리에서 개발할 때는 `jihoop add tui path ../tui`를 사용하세요.
 [작은 예제](README.md#draw-a-frame)는 한 줄을 가운데 정렬하고 키 입력을 기다립니다.

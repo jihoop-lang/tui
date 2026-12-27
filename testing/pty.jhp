@@ -1,7 +1,7 @@
-// Linux PTY primitives for Script tests. All extra descriptors close on exec.
+// Linux PTY primitives for integration tests. All extra descriptors close on exec.
 import libjihoop.linux *
 import libjihoop.numbers *
-import "@std/script/ffi.jhp" { CString, Argv }
+import std.process { Command }
 
 pub fn master_fd() -> i64 {
     let fd = syscall(LINUX_NR_OPENAT, -100, "/dev/ptmx", 0x80102)
@@ -26,21 +26,27 @@ pub fn worker_pipe() -> Pipe {
     os_pipe(&pair)
     pair
 }
-// Script validates and copies the two null-terminated vectors before we
-// fork. All test commands are explicit paths, with no shell or PATH lookup.
-pub fn spawn(argv: Argv, env: Argv, dir: CString, input: i64, output: i64,
-        err: i64, controlling: bool) -> i64 {
-    if argv.len == 0 || argv.data[0][0] == 0 || dir.len == 0 { return -1 }
+// The caller owns the descriptor set. Allocate the complete vectors
+// before fork. All test programs have explicit paths.
+pub fn spawn(cmd: *Command, controlling: bool) -> i64 {
+    if cmd.argv == null || cmd.argv[0] == null || cmd.argv[0][0] == 0 ||
+        cmd.env == null || cmd.cwd == null || cmd.cwd[0] == 0 { return -1 }
+    let input = cmd.stdin
+    let output = cmd.stdout
+    let err = cmd.stderr
+    let parent = os_id()
     let pid = os_fork()
     if pid != 0 { return pid }
+    // If a failing assertion exits the fixture, its child must not linger.
+    if syscall(LINUX_NR_PRCTL, 1, 9, 0, 0, 0) < 0 || syscall(LINUX_NR_GETPPID) != parent { os_exit(125) }
     if controlling {
         if syscall(LINUX_NR_SETSID) < 0 || syscall(LINUX_NR_IOCTL, input, 0x540e, 0) < 0 { os_exit(125) }
     }
     var out = output
     if out < 0 { out = syscall(LINUX_NR_OPENAT, -100, "/dev/null", 0x80001, 0) }
     if os_dup(input, 0) < 0 || os_dup(out, 1) < 0 || (err != 2 && os_dup(err, 2) < 0) { os_exit(126) }
-    if syscall(LINUX_NR_CHDIR, dir.data) < 0 { os_exit(126) }
-    syscall(LINUX_NR_EXECVE, argv.data[0], argv.data, env.data)
+    if syscall(LINUX_NR_CHDIR, cmd.cwd) < 0 { os_exit(126) }
+    syscall(LINUX_NR_EXECVE, cmd.argv[0], cmd.argv, cmd.env)
     os_exit(127)
     127
 }

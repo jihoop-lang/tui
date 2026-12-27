@@ -1,0 +1,88 @@
+import "../testing/terminal.jhp" as term
+import "../testing/pty.jhp" as pty
+import std.task { Context, clear_env, entries, set_env }
+import std.testing { expect, expect_equal, fail }
+import std.env
+import std.result { Ok, Err }
+import std.time { monotonic_ns }
+
+// Record the launch time for both pipes and controlling terminals.
+pub fn test_start(ctx: *Context) {
+    for mode in [term.Pipes, term.Controlling] {
+        let before = monotonic_ns()
+        let child = term.open(ctx, ["/bin/true"], ".", mode, 80, 24)
+        let after = monotonic_ns()
+        term.finish(child)
+        expect(before <= child.started_ns && child.started_ns <= after)
+    }
+}
+
+fn word() -> str { "한 글\n'$(echo bad)'*" }
+
+fn capture(ctx: *Context, words: []str, cwd: str, mode: term.Mode, status: i64, expected: str) {
+    let child = term.open(ctx, words, cwd, mode, 0, 0)
+    term.close_input(child)
+    let code = term.wait_child(child, 4000)
+    var buf = zeroed([4096]u8)
+    let n = term.read_fd(child.reader, &buf[0], 4096, 1000)
+    term.close(child)
+    expect_equal(code, status)
+    expect(n >= 0)
+    expect_equal(str(buf[..n]), expected)
+}
+
+// Distinguish timeout from EOF, retain partial markers and consume binary frames in order.
+pub fn test_framing(ctx: *Context) {
+    let pair = pty.worker_pipe()
+    expect(pair.open)
+    let reader = term.frame_reader(ctx.mem, pair.read_fd)
+    match term.take(reader, "x", 0) {
+        Ok(_) => fail("read before write")
+        Err(error) => expect_equal(error, "timeout")
+    }
+    term.send(ctx.mem, pair.write_fd, "\xff\0ENDsecondENDthirdEN")
+    expect_equal(term.until(reader, "END"), "\xff\0END")
+    expect_equal(term.until(reader, "END"), "secondEND")
+    term.send(ctx.mem, pair.write_fd, "D")
+    pty.close_fd(pair.write_fd)
+    expect_equal(term.until(reader, "END"), "thirdEND")
+    match term.take(reader, "x", 1000) {
+        Ok(_) => fail("read after EOF")
+        Err(error) => expect_equal(error, "end of stream")
+    }
+    pty.close_fd(pair.read_fd)
+}
+
+// Pass empty strings, Hangul, a newline and shell syntax as literal arguments.
+pub fn test_argv(ctx: *Context) {
+    clear_env(ctx)
+    let text = word()
+    capture(ctx, ["/usr/bin/printf", "<%s>", "", text], ".", term.Pipes, 0, format(ctx.mem, f"<><{text}>"))
+}
+
+// Supply an explicit environment and working directory.
+pub fn test_environment(ctx: *Context) {
+    clear_env(ctx)
+    let text = word()
+    set_env(ctx, "KEY", text)
+    capture(ctx, ["/usr/bin/env"], ".", term.Pipes, 0, format(ctx.mem, f"KEY={text}\n"))
+    capture(ctx, ["/bin/pwd"], "/", term.Pipes, 0, "/\n")
+}
+
+// Capture stderr separately and report a missing executable.
+pub fn test_diagnostics(ctx: *Context) {
+    clear_env(ctx)
+    capture(ctx, ["/bin/sh", "-c", "echo out; echo err >&2"], ".", term.Diagnostics, 0, "err\n")
+    capture(ctx, ["./missing"], ".", term.Pipes, 127 << 8, "")
+}
+
+// Reject NUL and invalid keys without leaking file descriptors.
+pub fn test_invalid(ctx: *Context) {
+    let handles = entries(ctx, "/proc/self/fd").len
+    match term.try_open(ctx, ["/bin/pwd", "a\0b"], ".", term.Pipes, 0, 0) {
+        Ok(child) => { term.close(child); fail("accepted NUL in argument") }
+        Err(message) => expect_equal(message, "task arguments cannot contain NUL")
+    }
+    expect(env.with_value(ctx.mem, null, "a=b", "v") == null)
+    expect_equal(entries(ctx, "/proc/self/fd").len, handles)
+}
