@@ -11,9 +11,8 @@ or third-party runtime dependency.
 
 ## Try the gallery
 
-Use a [Jihoop build from main](https://github.com/jihoop-lang/jihoop/tree/main)
-and Git. The catalog and project tasks were added after the `v0.19.0` tag.
-Check for the catalog and install the gallery with its license.
+Use Git and [Jihoop 0.20.0](https://jihoop-lang.github.io/jihoop/#install) or later.
+Find the gallery in the catalog and install it with its license.
 
 ```sh
 jihoop tool search tui

@@ -4,8 +4,7 @@ Jihoop이 설치된 리눅스 x86-64·AArch64, Apple Silicon macOS 또는 Window
 
 ## 갤러리 크기 조절
 
-Git과 `jihoop tool search`를 지원하는 [Jihoop main 브랜치](https://github.com/jihoop-lang/jihoop/tree/main)의
-컴파일러를 준비하세요. 카탈로그는 `v0.19.0` 이후에 추가됐습니다.
+Git과 [Jihoop 0.20.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
 
 ```sh
 jihoop install tui

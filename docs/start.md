@@ -4,8 +4,7 @@ Use a UTF-8 terminal on Linux x86-64 or AArch64, Apple Silicon macOS or Windows 
 
 ## Resize the gallery
 
-Use Git and a [Jihoop build from main](https://github.com/jihoop-lang/jihoop/tree/main)
-with `jihoop tool search`. The catalog was added after `v0.19.0`.
+Use Git and [Jihoop 0.20.0](https://jihoop-lang.github.io/jihoop/#install) or later.
 
 ```sh
 jihoop install tui

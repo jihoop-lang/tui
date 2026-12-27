@@ -9,9 +9,8 @@ jihoop으로 만든 터미널 UI 라이브러리입니다. 키 입력과 붙여�
 
 ## 실행하기
 
-[Jihoop의 main 브랜치](https://github.com/jihoop-lang/jihoop/tree/main)에서
-빌드한 컴파일러와 Git을 준비하세요. 카탈로그와 프로젝트 작업은 `v0.19.0`
-태그 이후에 추가됐습니다. 카탈로그에서 갤러리를 확인하고 라이선스와 함께 설치하세요.
+Git과 [Jihoop 0.20.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
+카탈로그에서 갤러리를 확인하고 라이선스와 함께 설치하세요.
 
 ```sh
 jihoop tool search tui
