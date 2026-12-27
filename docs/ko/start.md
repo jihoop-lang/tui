@@ -4,7 +4,7 @@ Jihoop이 설치된 리눅스 x86-64·AArch64, Apple Silicon macOS 또는 Window
 
 ## 갤러리 크기 조절
 
-Git과 [Jihoop 0.20.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
+Git과 [Jihoop 0.20.1](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
 
 ```sh
 jihoop install tui

@@ -11,7 +11,7 @@ or third-party runtime dependency.
 
 ## Try the gallery
 
-Use Git and [Jihoop 0.20.0](https://jihoop-lang.github.io/jihoop/#install) or later.
+Use Git and [Jihoop 0.20.1](https://jihoop-lang.github.io/jihoop/#install) or later.
 Find the gallery in the catalog and install it with its license.
 
 ```sh

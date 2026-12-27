@@ -9,7 +9,7 @@ jihoop으로 만든 터미널 UI 라이브러리입니다. 키 입력과 붙여�
 
 ## 실행하기
 
-Git과 [Jihoop 0.20.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
+Git과 [Jihoop 0.20.1](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
 카탈로그에서 갤러리를 확인하고 라이선스와 함께 설치하세요.
 
 ```sh

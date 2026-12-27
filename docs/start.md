@@ -4,7 +4,7 @@ Use a UTF-8 terminal on Linux x86-64 or AArch64, Apple Silicon macOS or Windows 
 
 ## Resize the gallery
 
-Use Git and [Jihoop 0.20.0](https://jihoop-lang.github.io/jihoop/#install) or later.
+Use Git and [Jihoop 0.20.1](https://jihoop-lang.github.io/jihoop/#install) or later.
 
 ```sh
 jihoop install tui
