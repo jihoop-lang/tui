@@ -8,7 +8,7 @@ Build a keyboard-driven terminal interface that redraws only the cells that chan
 ## Guides
 
 - [Draw a frame](frame.md) ![](@/jihoop/computer.svg) Open the alternate screen and center a colored greeting.
-- [Text and width](text.md) ![](@/jihoop/board.svg) Fit Korean text, accents and emoji into a fixed number of columns.
+- [Text and width](text.md) ![](@/jihoop/board.svg) Fit wide characters, accents and emoji into a fixed number of columns.
 - [Keys and paste](events.md) ![](@/jihoop/typewriter.svg) Handle paste chunks, resize events and worker notifications.
 
 ## Examples
@@ -25,11 +25,11 @@ Press Tab to move the selection. Press q to leave the gallery. [Get started →]
 
 ```jihoop
 let ink = ui.style(0x8edacb, ui.DEFAULT, ui.BOLD)
-let used = ui.label(f, 0, 0, 4, "한글판",
+let used = ui.label(f, 0, 0, 4, "🍎🍐🍊",
                     ui.ALIGN_LEFT, ink)
 ```
 
-The four-cell field shows `한…` and returns 3. [Text and width →](text.md)
+The four-cell field shows `🍎…` and returns 3. [Text and width →](text.md)
 
 ### Wait for input
 

@@ -2,7 +2,7 @@
 
 [Manual](https://jihoop-lang.github.io/tui/) · [The Jihoop Project](https://jihoop-lang.github.io/) · [Contributing](https://github.com/jihoop-lang/.github/blob/main/CONTRIBUTING.md)
 
-[한국어](README.ko.md) · [Gallery source](examples/gallery.jhp) · [jihoop](https://github.com/jihoop-lang/jihoop)
+[Korean](README.ko.md) · [Gallery source](examples/gallery.jhp) · [jihoop](https://github.com/jihoop-lang/jihoop)
 
 A small terminal UI library written in jihoop. It owns the alternate
 screen, decodes a stream of keys and pastes, and sends only changed runs
@@ -104,7 +104,7 @@ fn main() -> i64 {
 `ui.label(frame, x, y, width, text, alignment, style)` aligns text in
 the visible part of a field. Choose `ui.ALIGN_LEFT`, `ui.ALIGN_CENTER`
 or `ui.ALIGN_RIGHT`. A long label ends in `…` at a glyph boundary.
-For example, `한글판` in four cells becomes `한…` and uses three cells.
+For example, `🍎🍐🍊` in four cells becomes `🍎…` and uses three cells.
 The function returns the cells used and leaves the remaining padding
 untouched. Use `ui.fill` first to color the whole field.
 

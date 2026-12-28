@@ -6,7 +6,7 @@ Call `ui.open` before starting threads. `ui.read_key(&term, timeout_ms, &key)` r
 
 ## Paste and resize
 
-Accumulate bytes between `PASTE_BEGIN` and `PASTE_END` before decoding UTF-8. A chunk can end in the middle of a Korean syllable. On `RESIZE`, read the new dimensions and begin another frame. On `CLOSE`, leave the loop.
+Accumulate bytes between `PASTE_BEGIN` and `PASTE_END` before decoding UTF-8. A chunk can end in the middle of a multibyte character. On `RESIZE`, read the new dimensions and begin another frame. On `CLOSE`, leave the loop.
 
 ## Wake up and exit
 

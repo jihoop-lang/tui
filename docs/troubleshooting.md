@@ -2,7 +2,7 @@
 
 ## A label leaves an empty cell
 
-`ui.label` keeps glyphs intact. In four cells `한글판` becomes `한…` and occupies three. Call `ui.fill` before drawing to give the padding the same background.
+`ui.label` keeps glyphs intact. In four cells `🍎🍐🍊` becomes `🍎…` and occupies three. Call `ui.fill` before drawing to give the padding the same background.
 
 ## External output breaks the frame
 
