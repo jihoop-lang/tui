@@ -109,6 +109,16 @@ pub struct Glyph {
 // Common terminal clusters, including decomposed Hangul, combining
 // accents, flag pairs, emoji modifiers and joined emoji.
 pub fn glyph(s: *u8, n: i64) -> Glyph {
+    scan(s, n, false)
+}
+
+// A streaming terminal can receive the joiner before the next emoji.
+// Keep it on an eligible base and recheck the cell as each scalar arrives.
+pub fn glyph_prefix(s: *u8, n: i64) -> Glyph {
+    scan(s, n, true)
+}
+
+fn scan(s: *u8, n: i64, streaming: bool) -> Glyph {
     var g = zeroed(Glyph)
     if n <= 0 { return g }
     let cp = scalar(s, n)
@@ -121,7 +131,11 @@ pub fn glyph(s: *u8, n: i64) -> Glyph {
     while g.bytes < n {
         if s[g.bytes] < 128 { break }
         let part = scalar(s + g.bytes, n - g.bytes)
-        if part == 0x200d && g.bytes + 3 < n && emoji_component(cp) {
+        if part == 0x200d && emoji_component(cp) {
+            if g.bytes + 3 == n {
+                if streaming { g.bytes += 3 }
+                break
+            }
             let next = scalar(s + g.bytes + 3, n - g.bytes - 3)
             if !emoji_component(next) { break }
             g.cells = 2

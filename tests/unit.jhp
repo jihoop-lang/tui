@@ -168,6 +168,23 @@ pub fn test_joined() {
     ui.destroy(&d)
 }
 
+// Keep a pending joiner only after an emoji base, without widening it early.
+pub fn test_glyph_prefix() {
+    let heart = "❤‍🔥"
+    expect_equal(ui.glyph(heart, 6).bytes, 3)
+    expect_equal(ui.glyph_prefix(heart, 5).bytes, 3)
+    let pending = ui.glyph_prefix(heart, 6)
+    expect_equal(pending.bytes, 6)
+    expect_equal(pending.cells, 1)
+    let joined = ui.glyph_prefix(heart, length(heart))
+    expect_equal(joined.bytes, length(heart))
+    expect_equal(joined.cells, 2)
+    expect_equal(ui.glyph_prefix("👩‍⚕️", 7).bytes, 7)
+    expect_equal(ui.glyph_prefix("👩\xe2\x80\x8d\x1b", 8).bytes, 4)
+    expect_equal(ui.glyph_prefix("한\xe2\x80\x8d", 6).bytes, 3)
+    expect(!ui.glyph_prefix("\xe2\x80\x8d", 3).safe)
+}
+
 // Measure default emoji, skin tones and tagged flags as two cells each.
 pub fn test_presentation() {
     expect_emoji("⌚")

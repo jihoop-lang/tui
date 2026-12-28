@@ -28,3 +28,9 @@ Use `ui.glyph(s, n).bytes` to advance over the first glyph in a UTF-8
 slice. To move backward from byte offset `end`, use `ui.previous(s, end)`.
 Both follow the same boundaries as `ui.label`, so Backspace can delete the
 entire emoji in one step.
+
+When reading terminal output one Unicode scalar at a time, append the
+next scalar to the last cell and call `ui.glyph_prefix(s, n)`. If
+`.bytes == n`, keep the bytes together and update the width from
+`.cells`. For example, `❤` stays one cell wide when the joiner arrives.
+The following `🔥` completes `❤‍🔥` and widens it to two cells.
