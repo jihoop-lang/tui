@@ -1,4 +1,4 @@
-# tui 0.2.1
+# tui 0.3.0
 
 [Manual](https://jihoop-lang.github.io/tui/) · [The Jihoop Project](https://jihoop-lang.github.io/) · [Contributing](https://github.com/jihoop-lang/.github/blob/main/CONTRIBUTING.md)
 
@@ -11,7 +11,7 @@ or third-party runtime dependency.
 
 ## Try the gallery
 
-Use Git and [Jihoop 0.20.1](https://jihoop-lang.github.io/jihoop/#install) or later.
+Use Git and [Jihoop 0.21.0](https://jihoop-lang.github.io/jihoop/#install) or later.
 Find the gallery in the catalog and install it with its license.
 
 ```sh
@@ -69,8 +69,8 @@ the raw wait status. See [pipes](tests/pipes.jhp) and
 ## Draw a frame
 
 Run `jihoop add tui` inside your project to use the library from `main`.
-To select version 0.2.1 instead, use
-`jihoop add tui git https://github.com/jihoop-lang/tui.git tag v0.2.1`.
+To select version 0.3.0 instead, use
+`jihoop add tui git https://github.com/jihoop-lang/tui.git tag v0.3.0`.
 Commit `project.jhp` and `jihoop.lock`. For a sibling checkout, use
 `jihoop add tui path ../tui`. The package entry is [mod.jhp](mod.jhp).
 Existing `import "@tui/tui.jhp" as ui` imports continue to work.

@@ -1,5 +1,6 @@
 import "../testing/terminal.jhp" as term
 import "../testing/pty.jhp" as pty
+import "../project.jhp" as manifest
 import std.build { Context, program, clear_env, entries }
 import std.testing { expect, expect_equal, expect_command, exact }
 import std.text { contains }
@@ -34,7 +35,8 @@ pub fn test_cleanup(ctx: *Context) {
 pub fn test_version(ctx: *Context) {
     let path = program(ctx, "examples/gallery.jhp", format(ctx.mem, f"{ctx.tmp}/gallery"))
     ctx.timeout_ms = 4000
-    expect_command(ctx, [path, "--version"], 0, exact("tui 0.2.1\n"), exact(""))
+    let version = manifest.project().version
+    expect_command(ctx, [path, "--version"], 0, exact(format(ctx.mem, f"tui {version}\n")), exact(""))
 }
 
 fn resize(child: *term.Child, cols: i64, rows: i64) {
