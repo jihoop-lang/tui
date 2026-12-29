@@ -24,6 +24,7 @@ pub struct Session {
     end: i64
     deadline: i64
     decoder: Decoder
+    private mouse: bool
 }
 
 fn measure(t: *Session) -> bool {
@@ -59,14 +60,28 @@ pub fn open(t: *Session) -> bool {
     true
 }
 
+// Request SGR cell coordinates before enabling button and drag reports.
+// Disable tracking before restoring the previous screen on exit.
+pub fn set_mouse(t: *Session, enabled: bool) -> bool {
+    if t.mem == null { return false }
+    if t.mouse == enabled { return true }
+    let off = "\x1b[?1002l\x1b[?1006l"
+    if enabled {
+        if !send("\x1b[?1006h\x1b[?1002h") { send(off); return false }
+    } else if !send(off) { return false }
+    t.mouse = enabled
+    true
+}
+
 pub fn close(t: *Session) -> bool {
     if t.mem == null { return true }
+    let mouse = set_mouse(t, false)
     let sent = send("\x1b[0m\x1b[?2004l\x1b[?7h\x1b[?25h\x1b[?1049l")
     let restored = tty.restore(&t.raw)
     release(t.mem)
     let signal_status = stop_signals(t)
     *t = zeroed(Session)
-    sent && restored == 0 && signal_status == 0
+    mouse && sent && restored == 0 && signal_status == 0
 }
 
 // 1 delivers an event, 0 means timeout, negative means an I/O error.

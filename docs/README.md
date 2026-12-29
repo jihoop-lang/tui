@@ -1,6 +1,6 @@
 # tui
 
-Build a keyboard-driven terminal interface that redraws only the cells that change.
+Build a terminal interface with keyboard and mouse input that redraws only the cells that change.
 
 - [Try the gallery](start.md)
 - [Examples](#examples)
@@ -9,7 +9,7 @@ Build a keyboard-driven terminal interface that redraws only the cells that chan
 
 - [Draw a frame](frame.md) ![](@/jihoop/computer.svg) Open the alternate screen and center a colored greeting.
 - [Text and width](text.md) ![](@/jihoop/board.svg) Fit wide characters, accents and emoji into a fixed number of columns.
-- [Keys and paste](events.md) ![](@/jihoop/typewriter.svg) Handle paste chunks, resize events and worker notifications.
+- [Input and events](events.md) ![](@/jihoop/typewriter.svg) Handle keys, mouse events, pastes, resizing and worker notifications.
 
 ## Examples
 
@@ -19,7 +19,7 @@ Run the palette, then look at the calls that draw a label and wait for a key.
 
 ![Color palette running in jterm](@/gallery.png)
 
-Press Tab to move the selection. Press q to leave the gallery. [Get started →](start.md)
+Press Tab or click a color. Press q to leave the gallery. [Get started →](start.md)
 
 ### Clip a label
 
