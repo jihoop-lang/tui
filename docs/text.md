@@ -30,6 +30,15 @@ slice. To move backward from byte offset `end`, use `ui.previous(s, end)`.
 Both follow the same boundaries as `ui.label`, so Backspace can delete the
 entire emoji in one step.
 
+Hangul jamo follow the Unicode syllable boundaries, including the
+extended jamo used in old Korean. `각`, `각` and `각` all occupy two
+cells. The original bytes stay intact. A stray vowel or final consonant
+after a Latin letter starts a separate glyph, so Backspace leaves the
+letter in place. The screen draws a question mark for this orphan glyph.
+
+Combining tone marks in `한〮` and voicing marks in `が` stay with their
+bases. A three-cell label shortens `がAB` to `が…`.
+
 When reading terminal output one Unicode scalar at a time, append the
 next scalar to the last cell and call `ui.glyph_prefix(s, n)`. If
 `.bytes == n`, keep the bytes together and update the width from
