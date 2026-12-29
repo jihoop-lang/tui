@@ -1,4 +1,6 @@
 pub import "unit.jhp" as unit
+// Align arbitrary byte offsets to display glyphs.
+pub import "boundaries.jhp" as boundaries
 pub import "hosts.jhp" as hosts
 pub import "pipes.jhp" as pipes
 pub import "terminal.jhp" as terminal

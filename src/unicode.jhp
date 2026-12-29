@@ -190,35 +190,70 @@ fn scan(s: *u8, n: i64, streaming: bool) -> Glyph {
     g
 }
 
+struct ScalarAt { start: i64, value: i64 }
+
+// Decode the scalar containing this byte. An isolated continuation
+// byte can follow a valid scalar without belonging to it.
+fn scalar_at(s: *u8, n: i64, offset: i64) -> ScalarAt {
+    var p = offset
+    while p > 0 && offset - p < 3 && (s[p] & 0xc0) == 0x80 { p -= 1 }
+    let cp = scalar(s + p, n - p)
+    if cp < 0 || scalar_bytes(cp) <= offset - p { return ScalarAt { start: offset, value: -1 } }
+    ScalarAt { start: p, value: cp }
+}
+
+// Walk back to a scalar that cannot continue an earlier glyph. Only this
+// suffix needs a forward scan to resolve flags, jamo and joined emoji.
+fn suffix_start(s: *u8, last: ScalarAt) -> i64 {
+    var part = last
+    while part.start > 0 && part.value >= 128 {
+        let p = part.start
+        let cp = part.value
+        if !mark(cp) && !regional(cp) && !tag(cp) && cp != 0x200d {
+            // Both Hangul and the joiner occupy exactly three bytes.
+            if p < 3 { break }
+            let left = scalar(s + p - 3, 3)
+            if left != 0x200d && !hangul_pair(left, cp) { break }
+        }
+        if s[p - 1] < 128 { return p - 1 }
+        part = scalar_at(s, p, p - 1)
+    }
+    part.start
+}
+
+// A malformed byte stands on its own, just as it does in glyph().
+fn boundary(s: *u8, n: i64, offset: i64, after: bool) -> i64 {
+    if offset <= 0 || n <= 0 { return 0 }
+    if offset >= n { return n }
+    if s[offset] < 128 { return offset }
+    // Include the entire scalar under the offset. A joiner can look
+    // isolated in a prefix and become part of a glyph in the full text.
+    let last = scalar_at(s, n, offset)
+    var p = suffix_start(s, last)
+    if !after && p == last.start { return p }
+    while p < offset {
+        let next = p + glyph(s + p, n - p).bytes
+        if !after && next > offset { return p }
+        p = next
+    }
+    p
+}
+
+// Keep a glyph boundary or move to the start of the containing glyph.
+pub fn boundary_at_or_before(s: *u8, n: i64, offset: i64) -> i64 {
+    boundary(s, n, offset, false)
+}
+
+// Keep a glyph boundary or move to the end of the containing glyph.
+pub fn boundary_at_or_after(s: *u8, n: i64, offset: i64) -> i64 {
+    boundary(s, n, offset, true)
+}
+
+// Move one glyph left from the end of a prefix.
 pub fn previous(s: *u8, end: i64) -> i64 {
     if end < 2 { return 0 }
     if s[end - 1] < 128 { return end - 1 }
-    // Walk back to a scalar that cannot continue an earlier glyph.
-    // Only this suffix needs a forward scan to resolve ambiguous starts
-    // such as a run of regional indicators or a chain of joined emoji.
-    var p = end
-    while p > 0 {
-        let stop = p
-        p -= 1
-        if s[p] < 128 { break }
-        while p > 0 && stop - p < 4 && (s[p] & 0xc0) == 0x80 { p -= 1 }
-        let cp = scalar(s + p, stop - p)
-        if cp < 0 || p + scalar_bytes(cp) != stop { p = stop - 1; break }
-        if mark(cp) || regional(cp) || tag(cp) || cp == 0x200d { continue }
-        // Both Hangul and the joiner occupy exactly three bytes.
-        if p >= 3 {
-            let left = scalar(s + p - 3, 3)
-            if left == 0x200d || hangul_pair(left, cp) { continue }
-        }
-        if stop == end { return p }
-        break
-    }
-    while p < end {
-        let next = p + glyph(s + p, end - p).bytes
-        if next >= end { return p }
-        p = next
-    }
-    0
+    boundary_at_or_before(s, end, end - 1)
 }
 
 pub fn width(s: *u8, n: i64) -> i64 {

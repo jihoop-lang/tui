@@ -1,0 +1,67 @@
+import "../mod.jhp" as ui
+import std.bytes { length }
+import std.testing { expect, expect_equal }
+
+// Find the boundaries around each byte by walking complete glyphs.
+// Keep this independent of the reverse lookup used for random access.
+fn check(s: *u8, n: i64) {
+    expect_equal(ui.boundary_at_or_after(s, n, -1), 0)
+    expect_equal(ui.boundary_at_or_after(s, n, 0), 0)
+    expect_equal(ui.boundary_at_or_before(s, n, -1), 0)
+    expect_equal(ui.boundary_at_or_before(s, n, 0), 0)
+    var p = 0
+    while p < n {
+        let next = p + ui.glyph(s + p, n - p).bytes
+        expect(next > p && next <= n)
+        expect_equal(ui.previous(s, next), p)
+        var offset = p + 1
+        while offset <= next {
+            expect_equal(ui.boundary_at_or_after(s, n, offset), next)
+            expect_equal(ui.boundary_at_or_before(s, n, offset), if offset == next { next } else { p })
+            offset += 1
+        }
+        p = next
+    }
+    expect_equal(ui.boundary_at_or_after(s, n, n + 1), n)
+    expect_equal(ui.boundary_at_or_before(s, n, n + 1), n)
+}
+
+fn prefixes(s: *u8) {
+    let size = length(s)
+    for n in 0..size + 1 { check(s, n) }
+}
+
+// Keep a boundary unchanged, including both ends. Round offsets inside a scalar or cluster.
+pub fn test_offsets() {
+    let s = "A한B"
+    expect_equal(ui.boundary_at_or_after(s, 11, 1), 1)
+    expect_equal(ui.boundary_at_or_after(s, 11, 2), 10)
+    expect_equal(ui.boundary_at_or_after(s, 11, 4), 10)
+    expect_equal(ui.boundary_at_or_after(s, 11, 10), 10)
+    expect_equal(ui.boundary_at_or_before(s, 11, 4), 1)
+    expect_equal(ui.boundary_at_or_before(s, 11, 10), 10)
+    expect_equal(ui.boundary_at_or_after(null, 0, 7), 0)
+    expect_equal(ui.boundary_at_or_before(null, 0, 7), 0)
+    prefixes("a한字bᄀ각ꥠힰퟋᅡᆨX")
+    prefixes("éé〮́が한〯")
+    prefixes("a\r\n\tb\nc")
+}
+
+// A joiner at the offset can join a following emoji only when the whole slice is visible.
+pub fn test_emoji() {
+    prefixes("A👩🏽‍⚕️X👩‍❤️‍👩")
+    prefixes("🇰🇷🇺🇳🇨Z🇦🇧🇨🇩🇪🇫")
+    prefixes("x🏴\xf3\xa0\x81\xa7\xf3\xa0\x81\xa2\xf3\xa0\x81\xbf❤‍🔥")
+    prefixes("👩\xe2\x80\x8d\xe2\x80\x8d👩")
+    prefixes("♥\xe2\x80\x8dA👩\xe2\x80\x8d")
+}
+
+// Preserve one boundary per malformed byte, even beside tags, marks and incomplete encodings.
+pub fn test_invalid() {
+    prefixes("\xc0\x80x\xf0\x80\x80\x80")
+    prefixes("\x80\x80\x80\x80\x80\xed\xa0\x80ź")
+    prefixes("한\x80가\xff\xcc\x81\xf0\xcc\x81하")
+    prefixes("\xf4\x90\x80\x80\xf0\x9f한\xed\xa0\x80\x80")
+    prefixes("\x1b\xcc\x81a\x01\x7f\xcc\x81👩‍⚕️\x80")
+    check("한\x00한", 13)
+}
