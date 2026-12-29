@@ -1,5 +1,6 @@
 // A byte stream can split a key or a paste terminator at any byte.
-// The caller retains the unconsumed tail. Key.text borrows that input.
+// The caller retains the unconsumed tail. Key.text borrows the input or
+// the decoder's UTF-8 storage until the next call.
 pub const SHIFT: i64 = 1
 pub const ALT: i64 = 2
 pub const CTRL: i64 = 4
@@ -26,7 +27,9 @@ pub const RESIZE: i64 = 0x110024
 pub const CLOSE: i64 = 0x110025
 pub const WAKE: i64 = 0x110026
 
-import "unicode.jhp" { scalar, scalar_bytes, expected_bytes }
+import std.bytes { equal_bytes }
+import std.utf8
+import "unicode.jhp" { scalar, scalar_bytes, expected_bytes, printable }
 
 pub struct Key {
     code: i64
@@ -35,7 +38,7 @@ pub struct Key {
     bytes: i64
 }
 
-pub struct Decoder { pasting: bool }
+pub struct Decoder { pasting: bool, encoded: [4]u8 }
 
 fn pasted(d: *Decoder, s: *u8, n: i64, key: *Key) -> i64 {
     var i = 0
@@ -96,34 +99,71 @@ fn named(final: i64, param: i64) -> i64 {
     if param >= 11 && param <= 15 { return F1 + param - 11 }
     if param >= 17 && param <= 21 { return F1 + param - 12 }
     if param == 23 || param == 24 { return F1 + param - 13 }
-    if param == 200 { return PASTE_BEGIN }
     UNKNOWN
+}
+
+// Numeric keyboard reports carry a decimal code point instead of raw
+// UTF-8. Keep its bytes on the decoder, without changing the input buffer.
+fn reported(d: *Decoder, cp: i64, mods: i64, key: *Key) {
+    if cp == 0 { return }
+    let n = utf8.encode(cp, &d.encoded)
+    if n == 0 { return }
+    key.mods = mods
+    control(cp, key)
+    if printable(cp) {
+        key.text = &d.encoded[0]
+        key.bytes = n
+    }
 }
 
 fn sequence(d: *Decoder, s: *u8, n: i64, key: *Key) -> i64 {
     var i = 2
-    var first = 0
-    var extra = false
-    var value = 0
+    var params = zeroed([3]i64)
+    var field = 0
     var known = true
     while i < n && i < 64 {
-        let ch = s[i] as i64
+        let ch = s[i]
+        // A control, a new Escape or a UTF-8 lead byte cannot be part of
+        // the sequence. Leave it for the next event, even on a short read.
+        if ch < 32 || ch >= 127 { key.code = UNKNOWN; return i }
         i += 1
-        if ch >= 64 && ch <= 126 {
+        if ch >= 64 {
             key.code = UNKNOWN
             if !known { return i }
-            if !extra { first = value }
-            else if value >= 1 && value <= 8 { key.mods = value - 1 }
-            else { return i }
-            if ch == 117 && first > 0 && first < 0x110000 {
-                control(first, key)
-            } else { key.code = named(ch, first) }
-            if ch == 90 { key.mods = key.mods | SHIFT }
-            if key.code == PASTE_BEGIN { d.pasting = true }
+            // Paste framing is literal. A modified tilde key or an SS3
+            // sequence must not switch subsequent reads to paste mode.
+            let start = "\x1b[200~"
+            if i == start.len && equal_bytes(s, start, i) {
+                d.pasting = true
+                key.code = PASTE_BEGIN
+                return i
+            }
+            let mods = if field == 0 { 0 } else { params[1] - 1 }
+            if mods < 0 || mods > 7 { return i }
+            if field == 2 {
+                // xterm modifyOtherKeys: CSI 27 ; modifier ; code point ~
+                if s[1] == '[' && params[0] == 27 && ch == '~' {
+                    reported(d, params[2], mods, key)
+                }
+                return i
+            }
+            if s[1] == '[' && ch == 'u' {
+                // CSI-u extensions use the BMP private-use area for functional keys.
+                if params[0] >= 0xe000 && params[0] <= 0xf8ff {
+                    key.code = params[0]
+                    key.mods = mods
+                } else { reported(d, params[0], mods, key) }
+                return i
+            }
+            key.code = named(ch as i64, params[0])
+            if key.code == UNKNOWN { return i }
+            key.mods = mods
+            if ch == 'Z' { key.mods = key.mods | SHIFT }
             return i
         }
-        if ch >= 48 && ch <= 57 && value <= 0x110000 { value = value * 10 + ch - 48 }
-        else if ch == 59 && !extra { first = value; value = 0; extra = true }
+        if ch >= '0' && ch <= '9' && params[field] <= 0x110000 {
+            params[field] = params[field] * 10 + (ch as i64) - 48
+        } else if ch == ';' && field < 2 { field += 1 }
         else { known = false }
     }
     if i == 64 { key.code = UNKNOWN; return i }

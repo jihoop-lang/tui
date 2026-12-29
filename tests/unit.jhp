@@ -1,7 +1,7 @@
 import "../mod.jhp" as ui
 import std {
     arena { Buffer }
-    bytes { length, equal }
+    bytes { length, equal, equal_bytes }
     testing { expect, expect_equal }
 }
 
@@ -312,6 +312,120 @@ pub fn test_presentation() {
 
 // Decode keys, partial escape sequences and bracketed paste.
 pub fn test_keys() = keys()
+
+fn expect_key(seq: *u8, code: i64, mods: i64, text: *u8) {
+    var d = zeroed(ui.Decoder)
+    var k = zeroed(ui.Key)
+    let n = length(seq)
+    for i in 0..n {
+        expect_equal(ui.decode(&d, seq, i, false, &k), 0)
+        expect(!d.pasting)
+    }
+    expect_equal(ui.decode(&d, seq, n, false, &k), n)
+    expect(!d.pasting)
+    expect_equal(k.code, code)
+    expect_equal(k.mods, mods)
+    if text == null {
+        expect(k.text == null && k.bytes == 0)
+    } else {
+        expect_equal(k.bytes, length(text))
+        expect(k.text != null && equal_bytes(k.text, text, k.bytes))
+    }
+}
+
+// Recover UTF-8 for CSI-u keys, including four-byte scalars and modified text.
+pub fn test_csi_u() {
+    expect_key("\x1b[97u", 97, 0, "a")
+    expect_key("\x1b[233;3u", 233, ui.ALT, "é")
+    expect_key("\x1b[54620;1u", 54620, 0, "한")
+    expect_key("\x1b[128640u", 128640, 0, "🚀")
+    expect_key("\x1b[13;2u", ui.ENTER, ui.SHIFT, null)
+    expect_key("\x1b[127;3u", ui.BACKSPACE, ui.ALT, null)
+    // Extended keyboards reserve private-use codes for function keys.
+    expect_key("\x1b[57376u", 57376, 0, null)
+}
+
+// Decode xterm modifyOtherKeys without confusing text with tilde key numbers.
+pub fn test_modify_other_keys() {
+    expect_key("\x1b[27;1;54620~", 54620, 0, "한")
+    expect_key("\x1b[27;8;97~", 97, ui.SHIFT | ui.ALT | ui.CTRL, "a")
+    expect_key("\x1b[27;5;9~", ui.TAB, ui.CTRL, null)
+    expect_key("\x1b[27;2;13~", ui.ENTER, ui.SHIFT, null)
+    expect_key("\x1b[27;1;200~", 200, 0, "È")
+    expect_key("\x1b[27;1;57376~", 57376, 0, "\xee\x80\xa0")
+    expect_key("\x1b[3;5~", ui.DELETE, ui.CTRL, null)
+}
+
+// Keep numeric text on its own decoder without changing adjacent input.
+pub fn test_report_storage() {
+    var a = zeroed(ui.Decoder)
+    var b = zeroed(ui.Decoder)
+    var k = zeroed(ui.Key)
+    var other = zeroed(ui.Key)
+    let input: *u8 = "\x1b[54620ux"
+    let n = ui.decode(&a, input, 9, false, &k)
+    expect_equal(n, 8)
+    expect_equal(ui.decode(&b, "\x1b[128640u", 9, false, &other), 9)
+    expect(k.bytes == 3 && equal_bytes(k.text, "한", 3))
+    expect(other.bytes == 4 && equal_bytes(other.text, "🚀", 4))
+    expect(equal(input, "\x1b[54620ux"))
+    expect_equal(ui.decode(&a, input + n, 1, false, &k), 1)
+    expect_equal(k.code, 120)
+}
+
+// Reject invalid scalar values, modifier fields and extra parameters as one event.
+pub fn test_invalid_reports() {
+    expect_key("\x1b[55296u", ui.UNKNOWN, 0, null)
+    expect_key("\x1b[1114112;3u", ui.UNKNOWN, 0, null)
+    expect_key("\x1b[97;9u", ui.UNKNOWN, 0, null)
+    expect_key("\x1b[27;0;97~", ui.UNKNOWN, 0, null)
+    expect_key("\x1b[27;2;57343~", ui.UNKNOWN, 0, null)
+    expect_key("\x1b[27;3;97;2~", ui.UNKNOWN, 0, null)
+    expect_key("\x1b[3;2;97~", ui.UNKNOWN, 0, null)
+    expect_key("\x1b[27;2;97u", ui.UNKNOWN, 0, null)
+}
+
+fn interrupted(seq: *u8, prefix: i64, code: i64, size: i64) {
+    var d = zeroed(ui.Decoder)
+    var k = zeroed(ui.Key)
+    for i in 0..prefix + 1 { expect_equal(ui.decode(&d, seq, i, false, &k), 0) }
+    // Once the next event starts, the broken prefix can be dropped right
+    // away, even if the new event itself is still incomplete.
+    for i in prefix + 1..length(seq) + 1 {
+        expect_equal(ui.decode(&d, seq, i, false, &k), prefix)
+        expect(k.code == ui.UNKNOWN && k.mods == 0 && k.text == null)
+        expect(!d.pasting)
+    }
+    expect_equal(ui.decode(&d, seq + prefix, length(seq) - prefix, false, &k), size)
+    expect_equal(k.code, code)
+}
+
+// Leave controls, UTF-8 and a fresh escape sequence after an interrupted key.
+pub fn test_interrupted_sequences() {
+    interrupted("\x1b[1;\x1b[DB", 4, ui.LEFT, 3)
+    interrupted("\x1b[1;한B", 4, 54620, 3)
+    interrupted("\x1bO\x7fB", 2, ui.BACKSPACE, 1)
+    interrupted("\x1b[27;5;\r", 7, ui.ENTER, 1)
+    interrupted("\x1b[?\x1b[200~abc", 3, ui.PASTE_BEGIN, 6)
+}
+
+// Enter paste mode only for the literal bracketed-paste opening marker.
+pub fn test_paste_begin() {
+    expect_key("\x1b[200;5~", ui.UNKNOWN, 0, null)
+    expect_key("\x1b[0200~", ui.UNKNOWN, 0, null)
+    expect_key("\x1bO200~", ui.UNKNOWN, 0, null)
+    var d = zeroed(ui.Decoder)
+    var k = zeroed(ui.Key)
+    let seq: *u8 = "\x1b[200~\x1b[54620u\x1b[201~"
+    for i in 0..6 { expect_equal(ui.decode(&d, seq, i, false, &k), 0) }
+    expect(!d.pasting)
+    expect_equal(ui.decode(&d, seq, length(seq), false, &k), 6)
+    expect(d.pasting && k.code == ui.PASTE_BEGIN)
+    expect_equal(ui.decode(&d, seq + 6, length(seq) - 6, false, &k), 8)
+    expect(k.code == ui.PASTE && k.bytes == 8 && equal_bytes(k.text, "\x1b[54620u", 8))
+    expect_equal(ui.decode(&d, seq + 14, 6, false, &k), 6)
+    expect(!d.pasting && k.code == ui.PASTE_END)
+}
 
 // Keep every partial paste terminator pending and pass a false prefix through.
 pub fn test_paste_end() {
