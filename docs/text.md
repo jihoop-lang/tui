@@ -18,6 +18,17 @@ drawing two emoji would leave no room for the ellipsis.
 | 5 | 🍎🍐… | 5 |
 | 6 | 🍎🍐🍊 | 6 |
 
+## Keep marks with their base
+
+The Thai tone mark in `ก่` and the Hebrew points in `שָׁ` share a cell with
+their base letter. For example, a three-cell label displays `ก่क़XY` as
+`ก่क़…`. Backspace using `ui.previous` removes the base and all its marks
+in one step. A mark at the start of a line appears as a question mark.
+
+This rule covers Unicode 18 nonspacing marks (`Mn`) and enclosing marks
+(`Me`). The library measures cells in input order. Text shaping and
+bidirectional layout depend on the terminal.
+
 ## Move by glyph
 
 `👩‍⚕️` contains a woman, a joiner, a medical symbol and a variation

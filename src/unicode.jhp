@@ -1,3 +1,5 @@
+include "mark_data.jhp"
+
 // Byte offsets are always relative to the start of the supplied slice.
 // Invalid encodings consume one byte. A terminal must never see the
 // original bytes of an invalid sequence or of an embedded control.
@@ -47,12 +49,26 @@ fn bmp_modifier_base(cp: i64) -> bool {
 
 fn tag(cp: i64) -> bool { cp >= 0xe0020 && cp <= 0xe007f }
 
+fn hex_digit(c: u8) -> i64 {
+    if c <= '9' { c as i64 - 48 } else { c as i64 - 55 }
+}
+
+// Unicode Mn and Me. Only the supplementary variation selectors lie
+// beyond the first two planes. Both tables have 64 hex digits per line.
+fn combining(cp: i64) -> bool {
+    if cp < 0x300 { return false }
+    if cp >= 0x20000 { return cp >= 0xe0100 && cp <= 0xe01ef }
+    let page = cp >> 8
+    let p = page * 2 + page / 32
+    let pages = mark_pages()
+    let row = hex_digit(pages[p]) * 16 + hex_digit(pages[p + 1])
+    if row == 0 { return false }
+    let bits = hex_digit(mark_bits()[(row - 1) * 65 + ((cp >> 2) & 63)])
+    (bits & (1 << (cp & 3))) != 0
+}
+
 fn mark(cp: i64) -> bool {
-    (cp >= 0x300 && cp <= 0x36f) || (cp >= 0x1160 && cp <= 0x11ff) ||
-    (cp >= 0x1ab0 && cp <= 0x1aff) || (cp >= 0x1dc0 && cp <= 0x1dff) ||
-    (cp >= 0x20d0 && cp <= 0x20ff) || (cp >= 0xfe00 && cp <= 0xfe0f) ||
-    (cp >= 0xfe20 && cp <= 0xfe2f) || skin_tone(cp) ||
-    (cp >= 0xe0100 && cp <= 0xe01ef)
+    (cp >= 0x1160 && cp <= 0x11ff) || skin_tone(cp) || combining(cp)
 }
 
 fn regional(cp: i64) -> bool { cp >= 0x1f1e6 && cp <= 0x1f1ff }
