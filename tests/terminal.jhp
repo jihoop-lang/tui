@@ -69,7 +69,8 @@ fn gallery(ctx: *Context, stop: bool) {
     term.until(frames, "Mint");
     if stop { expect(pty.send_signal(child.pid, 15) == 0) }
     else { term.send(ctx.mem, fd, "q") }
-    term.until(frames, "\x1b[?1049l");
+    let end = term.until(frames, "\x1b[?1049l")
+    expect(contains(end, "\x1b[?1002l\x1b[?1006l"))
     term.finish(child)
 }
 
@@ -78,3 +79,48 @@ pub fn test_gallery(ctx: *Context) { gallery(ctx, false) }
 
 // Restore the terminal after resizing, pasting and receiving SIGTERM.
 pub fn test_signal(ctx: *Context) { gallery(ctx, true) }
+
+// Leave ordinary sessions alone and apply explicit mode changes only once.
+pub fn test_mouse_modes(ctx: *Context) {
+    let path = program(ctx, "tests/mouse-mode.jhp", format(ctx.mem, f"{ctx.tmp}/mouse"))
+    clear_env(ctx)
+    let child = term.open(ctx, [path], ctx.tmp, term.Terminal, 89, 29)
+    let frames = child.frames
+    expect(!contains(term.until(frames, "ready"), "\x1b[?100"))
+    expect_equal(term.until(frames, "tracking"), "\x1b[?1006h\x1b[?1002htracking")
+    expect_equal(term.until(frames, "stopped"), "\x1b[?1002l\x1b[?1006lstopped")
+    expect(!contains(term.until(frames, "\x1b[?1049l"), "\x1b[?100"))
+    term.finish(child)
+}
+
+// Select palette cards by click, held motion and wheel after resizing.
+pub fn test_mouse(ctx: *Context) {
+    let child = open(ctx, false)
+    let frames = child.frames
+    let fd = child.master
+    let first = term.until(frames, "jihoop-lang/tui")
+    expect(contains(first, "\x1b[?1006h\x1b[?1002h"))
+    let apricot = ";48;2;240;188;132m"
+    let iris = ";48;2;182;171;237m"
+    let mint = ";48;2;142;218;203m"
+    term.send(ctx.mem, fd, "\x1b[<0;39;15M")
+    term.until(frames, apricot);
+    term.send(ctx.mem, fd, "\x1b[<32;60;15M")
+    term.until(frames, iris);
+    // The release, right click and paste must leave Iris selected.
+    term.send(ctx.mem, fd, "\x1b[<0;21;15m\x1b[<2;21;15M\x1b[<2;21;15m")
+    term.send(ctx.mem, fd, "\x1b[200~\x1b[<0;21;15M\x1b[201~")
+    // A legacy coordinate byte can look like the gallery's quit key.
+    term.send(ctx.mem, fd, "\x1b[M q!\x1b[M#q!")
+    term.send(ctx.mem, fd, "\x1b[<64;1;1M")
+    expect(!contains(term.until(frames, apricot), mint))
+    term.send(ctx.mem, fd, "\x1b[<67;1;1M")
+    term.until(frames, iris);
+    resize(child, 24, 13)
+    term.until(frames, "q Quit");
+    term.send(ctx.mem, fd, "\x1b[<0;4;7M\x1b[<0;4;7m")
+    term.until(frames, mint);
+    term.send(ctx.mem, fd, "q")
+    expect(contains(term.until(frames, "\x1b[?1049l"), "\x1b[?1002l\x1b[?1006l"))
+    term.finish(child)
+}

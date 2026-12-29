@@ -5,7 +5,7 @@
 [Korean](README.ko.md) · [Gallery source](examples/gallery.jhp) · [jihoop](https://github.com/jihoop-lang/jihoop)
 
 A small terminal UI library written in jihoop. It owns the alternate
-screen, decodes a stream of keys and pastes, and sends only changed runs
+screen, decodes keys, mouse events and pastes, and sends only changed runs
 of cells to the terminal. The gallery uses 24-bit color, with no font
 or third-party runtime dependency.
 
@@ -37,8 +37,9 @@ out/tui --version
 out/tui
 ```
 
-Select a color with **←** and **→** or **Shift+Tab** and **Tab**. Resize
-the terminal down to 24 × 13 to see labels shorten. Quit with **q**.
+Select a color with **←** and **→** or **Shift+Tab** and **Tab**. You can
+also click or drag across the colors and use the wheel. Resize the terminal
+down to 24 × 13 to see labels shorten. Quit with **q**.
 
 ## Test the library
 
@@ -125,6 +126,10 @@ untouched. Use `ui.fill` first to color the whole field.
   To sleep until a key, signal, deadline or worker notification, call
   `read_event(&term, timeout_ms, fd, &key)`. When `key.code == WAKE`,
   drain the supplied descriptor or stop watching it on EOF or error.
+- [Mouse input](docs/events.md#mouse-input) is off by default. After
+  `ui.open`, call `ui.set_mouse(&term, true)` to request clicks, drags
+  and wheel events. For `key.code == ui.MOUSE`, use `key.mouse.x` and
+  `key.mouse.y` as zero-based cell coordinates. `ui.close` turns tracking off.
 - [Screen](src/screen.jhp) uses zero-based column and row coordinates.
   Draw into a fresh `begin` frame with `fill`, `text`, `label`, `write`, `box` and
   `cursor`. The cursor defaults to hidden. `begin` rejects dimensions

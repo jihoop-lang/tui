@@ -59,6 +59,93 @@ pub fn keys() -> i64 {
     0
 }
 
+fn mouse(seq: *u8, mods: i64, x: i64, y: i64) -> ui.MouseAction {
+    var d = zeroed(ui.Decoder)
+    var k = zeroed(ui.Key)
+    let n = length(seq)
+    for i in 0..n { expect_equal(ui.decode(&d, seq, i, false, &k), 0) }
+    expect_equal(ui.decode(&d, seq, n, false, &k), n)
+    expect_equal(k.code, ui.MOUSE)
+    expect_equal(k.mods, mods)
+    expect(k.text == null && k.bytes == 0)
+    expect_equal(k.mouse.x, x)
+    expect_equal(k.mouse.y, y)
+    k.mouse.action
+}
+
+// Decode split SGR packets, preserve the released button and report zero-based cells.
+pub fn test_mouse_reports() {
+    match mouse("\x1b[<0;1;1M", 0, 0, 0) {
+        ui.MousePress(b) => expect(b == ui.LeftButton)
+        _ => expect(false)
+    }
+    match mouse("\x1b[<29;4096;32768m", ui.CTRL | ui.ALT | ui.SHIFT, 4095, 32767) {
+        ui.MouseRelease(b) => expect(b == ui.MiddleButton)
+        _ => expect(false)
+    }
+    match mouse("\x1b[<50;4;2M", ui.CTRL, 3, 1) {
+        ui.MouseDrag(b) => expect(b == ui.RightButton)
+        _ => expect(false)
+    }
+    match mouse("\x1b[<35;1;1M", 0, 0, 0) {
+        ui.MouseMove => {}
+        _ => expect(false)
+    }
+    let dx = [0, 0, -1, 1]
+    let dy = [-1, 1, 0, 0]
+    let wheels: [4]*u8 = ["\x1b[<72;3;2M", "\x1b[<73;3;2M", "\x1b[<74;3;2M", "\x1b[<75;3;2M"]
+    for i, seq in wheels {
+        match mouse(seq, ui.ALT, 2, 1) {
+            ui.MouseWheel(x, y) => expect(x == dx[i] && y == dy[i])
+            _ => expect(false)
+        }
+    }
+}
+
+// Keep legacy coordinates together, including a literal q and the largest byte.
+pub fn test_mouse_legacy() {
+    match mouse("\x1b[M q\xff", 0, 80, 222) {
+        ui.MousePress(b) => expect(b == ui.LeftButton)
+        _ => expect(false)
+    }
+    match mouse("\x1b[M#!!", 0, 0, 0) {
+        ui.MouseRelease(b) => expect(b == ui.UnknownButton)
+        _ => expect(false)
+    }
+    match mouse("\x1b[MB!q", 0, 0, 80) {
+        ui.MouseDrag(b) => expect(b == ui.RightButton)
+        _ => expect(false)
+    }
+}
+
+// Keep malformed reports out of text, leave the next key intact and honor paste framing.
+pub fn test_mouse_stream() {
+    var d = zeroed(ui.Decoder)
+    var k = zeroed(ui.Key)
+    let invalid: [11]*u8 = ["\x1b[<;1;1M", "\x1b[<0;;1M", "\x1b[<0;1;M", "\x1b[<0;0;2M",
+                "\x1b[<0;1;2;3M", "\x1b[<0;1;2147483648M", "\x1b[<0;1;1X", "\x1b[<64;1;1m",
+                "\x1b[<128;1;1M", "\x1b[<96;1;1M", "\x1b[M  !"]
+    for seq in invalid {
+        expect_equal(ui.decode(&d, seq, length(seq), false, &k), length(seq))
+        expect(k.code == ui.UNKNOWN && k.mods == 0 && k.text == null)
+    }
+    let broken: *u8 = "\x1b[<2;\x1b[A"
+    expect_equal(ui.decode(&d, broken, length(broken), false, &k), 5)
+    expect_equal(k.code, ui.UNKNOWN)
+    expect_equal(ui.decode(&d, broken + 5, 3, false, &k), 3)
+    expect_equal(k.code, ui.UP)
+    expect_equal(ui.decode(&d, broken, 5, true, &k), 5)
+    expect_equal(k.code, ui.UNKNOWN)
+    expect_equal(ui.decode(&d, "\x1b[M\x1b[A", 6, false, &k), 3)
+    expect_equal(k.code, ui.UNKNOWN)
+    let packet = "\x1b[<0;1;2M"
+    expect_equal(ui.decode(&d, "\x1b[200~", 6, false, &k), 6)
+    expect_equal(ui.decode(&d, packet, packet.len, false, &k), packet.len)
+    expect(k.code == ui.PASTE && k.bytes == packet.len)
+    expect_equal(ui.decode(&d, "\x1b[201~", 6, false, &k), 6)
+    expect(!d.pasting)
+}
+
 // A drawing callback returns no value, including on the last call to text.
 pub fn borders() -> i64 {
     let draw: fn(*ui.Frame, i64, i64, i64, i64, i64) = ui.box

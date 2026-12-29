@@ -13,37 +13,62 @@ fn swatch(f: *ui.Frame, x: i64, y: i64, w: i64, color: i64, name: *u8, active: b
     ui.label(f, x, y + 1, w, name, ui.ALIGN_CENTER, ink);
 }
 
-fn paint(t: *ui.Session, d: *ui.Screen, choice: i64) -> bool {
+struct Layout { x: i64, y: i64, width: i64, gap: i64, card: i64, field: i64, left: i64 }
+
+fn layout(cols: i64, rows: i64) -> Layout {
+    if cols < 24 || rows < 13 { return zeroed(Layout) }
+    let w = if cols < 59 { cols - 2 } else { 57 }
+    let x = (cols - w) / 2
+    let gap = if w < 40 { 1 } else { 3 }
+    let card = (w - 4 - 2 * gap) / 3
+    let field = 3 * card + 2 * gap
+    Layout { x: x, y: (rows - 13) / 2, width: w, gap: gap, card: card, field: field, left: x + (w - field) / 2 }
+}
+
+fn choose(p: Layout, m: ui.Mouse, current: i64) -> i64 {
+    if p.width == 0 { return current }
+    match m.action {
+        ui.MousePress(button) => { if button != ui.LeftButton { return current } }
+        ui.MouseDrag(button) => { if button != ui.LeftButton { return current } }
+        ui.MouseWheel(dx, dy) => { return (current + 3 + dx + dy) % 3 }
+        _ => { return current }
+    }
+    if m.y < p.y + 5 || m.y >= p.y + 8 { return current }
+    for i in 0..3 {
+        let x = p.left + i * (p.card + p.gap)
+        if m.x >= x && m.x < x + p.card { return i }
+    }
+    current
+}
+
+fn paint(t: *ui.Session, d: *ui.Screen, p: Layout, choice: i64) -> bool {
     let f = ui.begin(d, t.rows, t.cols)
     if f == null { return false }
     let paper = 0x111620
     let base = ui.style(0xdce6f6, paper, 0)
     let quiet = ui.style(0x91a2bb, paper, 0)
     ui.fill(f, 0, 0, f.cols, f.rows, base)
-    if f.cols < 24 || f.rows < 13 {
+    if p.width == 0 {
         ui.label(f, 0, 0, f.cols, "TUI   Enlarge to 24 × 13     q  Quit", ui.ALIGN_LEFT, base)
         return ui.present(d, 1)
     }
-    let w = if f.cols < 59 { f.cols - 2 } else { 57 }
-    let x = (f.cols - w) / 2
-    let y = (f.rows - 13) / 2
-    let gap = if w < 40 { 1 } else { 3 }
-    let card = (w - 4 - 2 * gap) / 3
-    let field = 3 * card + 2 * gap
-    let left = x + (w - field) / 2
+    let y = p.y
+    let left = p.left
+    let field = p.field
     let mint = 0x8edacb
     let apricot = 0xf0bc84
     let iris = 0xb6abed
     let accent = if choice == 0 { mint } else if choice == 1 { apricot } else { iris }
     let hex = if choice == 0 { "#8EDACB" } else if choice == 1 { "#F0BC84" } else { "#B6ABED" }
-    ui.box(f, x, y, w, 12, ui.style(0x364356, paper, 0))
+    ui.box(f, p.x, y, p.width, 12, ui.style(0x364356, paper, 0))
     ui.text(f, left, y + 1, "TUI  /  Palette", ui.style(accent, paper, ui.BOLD))
     if field >= 24 { ui.label(f, left, y + 1, field, hex, ui.ALIGN_RIGHT, quiet) }
     ui.label(f, left, y + 3, field, "Hello, 한글 · éclair · 🐇", ui.ALIGN_LEFT, base)
-    swatch(f, left, y + 5, card, mint, "Mint", choice == 0)
-    swatch(f, left + card + gap, y + 5, card, apricot, "Apricot", choice == 1)
-    swatch(f, left + 2 * (card + gap), y + 5, card, iris, "Iris", choice == 2)
-    ui.text(f, left, y + 9, "← → Select", quiet)
+    swatch(f, left, y + 5, p.card, mint, "Mint", choice == 0)
+    swatch(f, left + p.card + p.gap, y + 5, p.card, apricot, "Apricot", choice == 1)
+    swatch(f, left + 2 * (p.card + p.gap), y + 5, p.card, iris, "Iris", choice == 2)
+    let hint = if field >= 34 { "← → Select   Click or scroll" } else { "← → Select" }
+    ui.text(f, left, y + 9, hint, quiet)
     ui.label(f, left, y + 9, field, "q Quit", ui.ALIGN_RIGHT, quiet)
     let size = join(f.mem, ui.decimal(f.mem, f.cols), join(f.mem, " × ", ui.decimal(f.mem, f.rows)))
     ui.text(f, left, y + 12, size, quiet)
@@ -60,17 +85,20 @@ fn main(argc: i64, argv: **u8) -> i64 {
     }
     var t = zeroed(ui.Session)
     if !ui.open(&t) { put(2, "Run the gallery in a terminal.\n"); return 1 }
+    if !ui.set_mouse(&t, true) { ui.close(&t); return 1 }
     var d = zeroed(ui.Screen)
     ui.init(&d)
     var key = zeroed(ui.Key)
     var choice = 0
     var status = 0
     while true {
-        if !paint(&t, &d, choice) { status = 1; break }
+        let p = layout(t.cols, t.rows)
+        if !paint(&t, &d, p, choice) { status = 1; break }
         if ui.read_key(&t, -1, &key) < 0 { status = 1; break }
         if key.code == ui.CLOSE || key.code == 113 || key.code == ui.ESCAPE ||
             (key.code == 99 && key.mods == ui.CTRL) { break }
-        if key.code == ui.LEFT || (key.code == ui.TAB && key.mods == ui.SHIFT) {
+        if key.code == ui.MOUSE { choice = choose(p, key.mouse, choice) }
+        else if key.code == ui.LEFT || (key.code == ui.TAB && key.mods == ui.SHIFT) {
             choice = (choice + 2) % 3
         } else if key.code == ui.RIGHT || key.code == ui.TAB { choice = (choice + 1) % 3 }
     }

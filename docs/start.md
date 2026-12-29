@@ -15,7 +15,7 @@ jihoop tool run tui
 To specify the source directly, use
 `jihoop install https://github.com/jihoop-lang/tui.git --branch main`.
 
-Press Tab or the arrow keys to change color. Shrink the terminal to 24 columns and 13 rows and watch the labels shorten. Press q to return to the shell.
+Press Tab or the arrow keys to change color. Try clicking a color, dragging across the cards or scrolling the wheel. Shrink the terminal to 24 columns and 13 rows and watch the labels shorten. Press q to return to the shell.
 
 ![A 74-column palette in jterm](@/gallery.png)
 
