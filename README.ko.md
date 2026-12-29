@@ -104,10 +104,19 @@ out/tui
 예를 들어 네 칸에 `한글판`을 쓰면 `한…`을 그리고 실제 사용한 칸 수인 3을
 반환합니다. 여백은 그대로 둡니다. 배경 전체를 칠하려면 먼저 `ui.fill`을 호출하세요.
 
-한글, 한자, 결합 악센트와 일부 이모지 시퀀스의 너비를 처리합니다.
+한글과 한자는 두 칸을 차지합니다. 폭이 없는 결합 부호와 글자를 감싸는 부호는
+앞 글자와 함께 처리하므로 `ก่`와 `שָׁ`는 각각 한 칸을 차지합니다.
 `👩‍⚕️`처럼 여러 문자가 결합한 이모지와 `🇰🇷` 같은 국기는 각각 두 칸을 차지합니다.
 너비가 모호한 문자는 한 칸으로 그립니다. 터미널마다 결과가 다를 수 있습니다.
 탭과 줄바꿈 처리는 앱에서 담당합니다. 제어 문자와 잘못된 바이트는 물음표로
 표시합니다. SIGKILL이나 비정상 종료 시 설정을 복원할 수 없습니다.
+
+## 결합 부호 표 확인하기
+
+라이브러리에 생성된 표가 들어 있습니다. 표를 확인하려면
+[DerivedGeneralCategory.txt](https://www.unicode.org/Public/18.0.0/ucd/extracted/DerivedGeneralCategory.txt)와
+[유니코드 라이선스](https://www.unicode.org/license.txt)를 내려받으세요.
+저장소 최상위에서 `jihoop scripts/marks.jhp DerivedGeneralCategory.txt license.txt --check`를
+실행합니다. `--check`를 빼면 `src/mark_data.jhp`를 다시 생성합니다.
 
 [Apache-2.0 라이선스](LICENSE)를 따릅니다.

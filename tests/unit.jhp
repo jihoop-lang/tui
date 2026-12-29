@@ -217,6 +217,71 @@ pub fn labels() -> i64 {
     0
 }
 
+// Keep nonspacing and enclosing marks with their base in both directions.
+pub fn test_mark_cells() {
+    let samples: [9]*u8 = ["שָׁ", "نُ", "ก่", "क़", "ཀི", "а҈", "A⃝", "𝅘𝅧𝅥", "𞤀𞥄"]
+    for s in samples {
+        let n = length(s)
+        let g = ui.glyph(s, n)
+        expect(g.safe)
+        expect_equal(g.cells, 1)
+        expect_equal(g.bytes, n)
+        var end = 0
+        while end < n {
+            end += ui.expected_bytes(s[end] as i64)
+            let prefix = ui.glyph_prefix(s, end)
+            expect(prefix.safe && prefix.cells == 1)
+            expect_equal(prefix.bytes, end)
+            expect_equal(ui.previous(s, end), 0)
+        }
+    }
+    let mixed = "Aשָׁنُก่क़"
+    expect_equal(ui.width(mixed, length(mixed)), 5)
+    expect_equal(ui.previous(mixed, length(mixed)), length("Aשָׁنُก่"))
+    expect_equal(ui.previous(mixed, length("Aשָׁ")), 1)
+    let wide = "字\xf3\xa0\x84\x80"
+    expect_equal(ui.glyph(wide, length(wide)).bytes, length(wide))
+    expect_equal(ui.width(wide, length(wide)), 2)
+}
+
+// A mark after a line break, a control, or malformed input needs its own placeholder.
+pub fn test_orphan_marks() {
+    let marks: [4]*u8 = ["ָ", "่", "҈", "𞥄"]
+    for s in marks {
+        let g = ui.glyph(s, length(s))
+        expect(!g.safe)
+        expect_equal(g.cells, 1)
+        expect_equal(g.bytes, length(s))
+    }
+    let s = "X\n่"
+    expect_equal(ui.previous(s, length(s)), 2)
+    expect_equal(ui.glyph_prefix("ก\xe0\xb9", 5).bytes, 3)
+    expect_equal(ui.glyph("क\x1b़", 7).bytes, 3)
+    expect_equal(ui.glyph("\xff़", 4).bytes, 1)
+    // Spacing vowel signs and punctuation still take cells of their own.
+    expect_equal(ui.width("कि", 6), 2)
+    expect_equal(ui.width("שָׁ!", length("שָׁ!")), 2)
+}
+
+// Clip labels after all the marks and repaint a changed mark in the same cell.
+pub fn test_mark_labels() {
+    var d = zeroed(ui.Screen)
+    ui.init(&d)
+    defer ui.destroy(&d)
+    let first = ui.begin(&d, 2, 4)
+    expect_equal(ui.label(first, 0, 0, 3, "ก่क़XY", ui.ALIGN_LEFT, 0), 3)
+    expect_equal(ui.text(first, 0, 1, "่ก่!", 0), 3)
+    let out = ui.encode(&d)
+    expect(contains(out, "ก่क़…"))
+    expect(contains(out, "?ก่!"))
+    let next = ui.begin(&d, 2, 4)
+    ui.label(next, 0, 0, 3, "ก้क़XY", ui.ALIGN_LEFT, 0)
+    ui.text(next, 0, 1, "่ก่!", 0)
+    let diff = ui.encode(&d)
+    expect(contains(diff, "ก้"))
+    expect(!contains(diff, "ก่"))
+}
+
 // Keep combining marks, emoji sequences and flags intact.
 pub fn test_unicode() = unicode()
 

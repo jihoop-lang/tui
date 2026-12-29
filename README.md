@@ -136,8 +136,9 @@ untouched. Use `ui.fill` first to color the whole field.
   outside 1–4096 and grids larger than 1,048,576 cells. Finish with
   `present` or take the bytes with `encode`. A repeated identical frame
   emits zero bytes. Use `invalidate` after external terminal output.
-- [Text](src/unicode.jhp) supports wide Hangul and CJK, combining accents
-  and common emoji clusters. Joined emoji such as `👩‍⚕️` and flags such
+- [Text](src/unicode.jhp) keeps nonspacing and enclosing marks with
+  their base, so `ก่` and `שָׁ` each take one cell. Wide Hangul and CJK
+  characters take two cells. Joined emoji such as `👩‍⚕️` and flags such
   as `🇰🇷` each take two cells. Ambiguous characters count as one cell.
   Widths can differ across terminals and Unicode versions. Control
   characters and malformed sequences render as question marks. Expand
@@ -146,5 +147,13 @@ untouched. Use `ui.fill` first to color the whole field.
 The library targets VT-compatible terminals with true color and bracketed
 paste. It uses `std.terminal` for raw input on each native host.
 Applications own the event loop, theme and widget state.
+
+## Checking the mark table
+
+The generated table ships with the library. To verify it, download
+[DerivedGeneralCategory.txt](https://www.unicode.org/Public/18.0.0/ucd/extracted/DerivedGeneralCategory.txt)
+and the [Unicode license](https://www.unicode.org/license.txt). From the
+repository root run `jihoop scripts/marks.jhp DerivedGeneralCategory.txt license.txt --check`.
+Omit `--check` to regenerate `src/mark_data.jhp`.
 
 Licensed under [Apache-2.0](LICENSE).
