@@ -25,7 +25,8 @@ pub const UNKNOWN: i64 = 0x110023
 pub const RESIZE: i64 = 0x110024
 pub const CLOSE: i64 = 0x110025
 pub const WAKE: i64 = 0x110026
-pub const MOUSE: i64 = 0x110027
+// Keep pointer reports separate from session and application wake codes.
+pub const MOUSE: i64 = 0x110030
 
 import "unicode.jhp" { scalar, scalar_bytes, expected_bytes }
 
