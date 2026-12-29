@@ -98,6 +98,14 @@ fn main() -> i64 {
 }
 ```
 
+## Place a cursor at a byte offset
+
+Use `ui.boundary_at_or_before(s, n, offset)` to move to the start of a
+glyph and `ui.boundary_at_or_after(s, n, offset)` to reach its end. Both
+keep an existing boundary unchanged. In `A한B`, byte offset 4 is between
+two jamo of the same syllable. The two calls return 1 and 10. See
+[moving by glyph](docs/text.md) for examples with ranges and invalid bytes.
+
 ## Fit a label to a column
 
 `ui.label(frame, x, y, width, text, alignment, style)` aligns text in

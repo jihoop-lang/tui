@@ -96,6 +96,15 @@ out/tui
    휠 이벤트를 받습니다. `key.code == ui.MOUSE`이면 `key.mouse.x`와
    `key.mouse.y`가 0부터 시작하는 열과 행입니다. `ui.close`가 추적을 끕니다.
 
+## 바이트 위치에 커서 놓기
+
+`ui.boundary_at_or_before(s, n, offset)`은 해당 글자의 시작 위치를,
+`ui.boundary_at_or_after(s, n, offset)`은 끝 위치를 구합니다. 이미 글자
+경계에 있으면 두 함수 모두 그 위치를 돌려줍니다. 예를 들어 `A한B`에서
+바이트 위치 4는 한 음절을 이루는 두 자모 사이입니다. 두 함수는 각각 1과
+10을 돌려줍니다. [글자 단위로 이동하기](docs/ko/text.md)에서 범위를
+지정하거나 잘못된 바이트를 처리하는 방법을 확인하세요.
+
 ## 정해진 폭에 글자 맞추기
 
 `ui.label(frame, x, y, width, text, alignment, style)`은 화면에 보이는 구간에

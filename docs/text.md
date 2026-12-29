@@ -50,6 +50,33 @@ letter in place. The screen draws a question mark for this orphan glyph.
 Combining tone marks in `한〮` and voicing marks in `が` stay with their
 bases. A three-cell label shortens `がAB` to `が…`.
 
+## Align a selection to whole glyphs
+
+A search can report a byte offset inside a UTF-8 scalar or between
+characters of a joined emoji. Pass the full text and its byte length.
+For a selection, round the start down and the exclusive end up.
+
+```jihoop
+import tui as ui
+
+let s: *u8 = "A한B"
+println(ui.boundary_at_or_before(s, 11, 4))  // 1
+println(ui.boundary_at_or_after(s, 11, 5))   // 10
+println(ui.boundary_at_or_after(s, 11, 1))   // 1
+```
+
+Each jamo in `한` takes three bytes. Offset 4 starts a vowel and
+offset 5 lies inside it. The range from byte 1 up to byte 10 now covers
+the whole syllable. For an exact search, skip a hit if either endpoint
+would change. To move one glyph left from an existing boundary, use
+`ui.previous`.
+
+Both functions clamp the offset to the range from 0 to `n`, inclusive.
+Every malformed byte is a separate glyph. Line endings are up to the
+application. For example, the two bytes of CRLF remain separate in tui.
+
+## Extend a terminal cell
+
 When reading terminal output one Unicode scalar at a time, append the
 next scalar to the last cell and call `ui.glyph_prefix(s, n)`. If
 `.bytes == n`, keep the bytes together and update the width from
