@@ -48,11 +48,37 @@ fn bmp_modifier_base(cp: i64) -> bool {
 fn tag(cp: i64) -> bool { cp >= 0xe0020 && cp <= 0xe007f }
 
 fn mark(cp: i64) -> bool {
-    (cp >= 0x300 && cp <= 0x36f) || (cp >= 0x1160 && cp <= 0x11ff) ||
+    (cp >= 0x300 && cp <= 0x36f) ||
     (cp >= 0x1ab0 && cp <= 0x1aff) || (cp >= 0x1dc0 && cp <= 0x1dff) ||
-    (cp >= 0x20d0 && cp <= 0x20ff) || (cp >= 0xfe00 && cp <= 0xfe0f) ||
+    (cp >= 0x20d0 && cp <= 0x20ff) || (cp >= 0x302a && cp <= 0x302f) ||
+    (cp >= 0x3099 && cp <= 0x309a) || (cp >= 0xfe00 && cp <= 0xfe0f) ||
     (cp >= 0xfe20 && cp <= 0xfe2f) || skin_tone(cp) ||
     (cp >= 0xe0100 && cp <= 0xe01ef)
+}
+
+// Unicode 15.1 Hangul_Syllable_Type, including Jamo Extended-A and -B.
+fn leading(cp: i64) -> bool {
+    (cp >= 0x1100 && cp <= 0x115f) || (cp >= 0xa960 && cp <= 0xa97c)
+}
+
+fn vowel(cp: i64) -> bool {
+    (cp >= 0x1160 && cp <= 0x11a7) || (cp >= 0xd7b0 && cp <= 0xd7c6)
+}
+
+fn trailing(cp: i64) -> bool {
+    (cp >= 0x11a8 && cp <= 0x11ff) || (cp >= 0xd7cb && cp <= 0xd7fb)
+}
+
+fn syllable(cp: i64) -> bool { cp >= 0xac00 && cp <= 0xd7a3 }
+
+// UAX #29, GB6–GB8. In each group of 28 precomposed syllables only
+// the first has no final consonant, so it can take another vowel.
+fn hangul_pair(left: i64, right: i64) -> bool {
+    if left < 0x1100 || right < 0x1100 { return false }
+    if leading(left) { return leading(right) || vowel(right) || syllable(right) }
+    if syllable(left) { return trailing(right) || (vowel(right) && (left - 0xac00) % 28 == 0) }
+    if vowel(left) { return vowel(right) || trailing(right) }
+    trailing(left) && trailing(right)
 }
 
 fn regional(cp: i64) -> bool { cp >= 0x1f1e6 && cp <= 0x1f1ff }
@@ -92,8 +118,8 @@ fn emoji_component(cp: i64) -> bool {
 
 fn wide(cp: i64) -> bool {
     if cp < 0x1100 { return false }
-    cp <= 0x115f || cp == 0x2329 || cp == 0x232a ||
-    (cp >= 0x2e80 && cp <= 0xa4cf) || (cp >= 0xac00 && cp <= 0xd7a3) ||
+    leading(cp) || cp == 0x2329 || cp == 0x232a ||
+    (cp >= 0x2e80 && cp <= 0xa4cf) || syllable(cp) ||
     (cp >= 0xf900 && cp <= 0xfaff) || (cp >= 0xfe10 && cp <= 0xfe19) ||
     (cp >= 0xfe30 && cp <= 0xfe6f) || (cp >= 0xff01 && cp <= 0xff60) ||
     (cp >= 0xffe0 && cp <= 0xffe6) || (cp >= 0x1f300 && cp <= 0x1faff) ||
@@ -125,13 +151,18 @@ fn scan(s: *u8, n: i64, streaming: bool) -> Glyph {
     g.bytes = scalar_bytes(cp)
     g.cells = 1
     if !printable(cp) || mark(cp) || tag(cp) || cp == 0x200d { return g }
-    g.safe = true
+    // Keep orphan vowel/final runs editable as a unit. They need a
+    // placeholder so a terminal cannot combine them with an earlier cell.
+    g.safe = !vowel(cp) && !trailing(cp)
     if wide(cp) { g.cells = 2 }
     var pair = regional(cp)
+    var last = cp
     while g.bytes < n {
         if s[g.bytes] < 128 { break }
         let part = scalar(s + g.bytes, n - g.bytes)
-        if part == 0x200d && emoji_component(cp) {
+        if hangul_pair(last, part) {
+            g.bytes += 3
+        } else if part == 0x200d && emoji_component(cp) {
             if g.bytes + 3 == n {
                 if streaming { g.bytes += 3 }
                 break
@@ -151,9 +182,10 @@ fn scan(s: *u8, n: i64, streaming: bool) -> Glyph {
             g.bytes += 4
             break
         } else if mark(part) {
-            if part == 0xfe0f || (skin_tone(part) && bmp_modifier_base(cp)) { g.cells = 2 }
+            if g.safe && (part == 0xfe0f || (skin_tone(part) && bmp_modifier_base(cp))) { g.cells = 2 }
             g.bytes += scalar_bytes(part)
         } else { break }
+        last = part
     }
     g
 }
@@ -161,14 +193,26 @@ fn scan(s: *u8, n: i64, streaming: bool) -> Glyph {
 pub fn previous(s: *u8, end: i64) -> i64 {
     if end < 2 { return 0 }
     if s[end - 1] < 128 { return end - 1 }
-    var p = end - 1
-    while p > 0 && (s[p] & 0xc0) == 0x80 { p -= 1 }
-    let cp = scalar(s + p, end - p)
-    if cp < 0 || p + scalar_bytes(cp) != end { return end - 1 }
-    if !mark(cp) && !regional(cp) && !tag(cp) &&
-        (p < 3 || scalar(s + p - 3, 3) != 0x200d) { return p }
-    // Use the forward boundary rule for sequences with ambiguous starts.
-    while p > 0 && s[p - 1] != 10 { p -= 1 }
+    // Walk back to a scalar that cannot continue an earlier glyph.
+    // Only this suffix needs a forward scan to resolve ambiguous starts
+    // such as a run of regional indicators or a chain of joined emoji.
+    var p = end
+    while p > 0 {
+        let stop = p
+        p -= 1
+        if s[p] < 128 { break }
+        while p > 0 && stop - p < 4 && (s[p] & 0xc0) == 0x80 { p -= 1 }
+        let cp = scalar(s + p, stop - p)
+        if cp < 0 || p + scalar_bytes(cp) != stop { p = stop - 1; break }
+        if mark(cp) || regional(cp) || tag(cp) || cp == 0x200d { continue }
+        // Both Hangul and the joiner occupy exactly three bytes.
+        if p >= 3 {
+            let left = scalar(s + p - 3, 3)
+            if left == 0x200d || hangul_pair(left, cp) { continue }
+        }
+        if stop == end { return p }
+        break
+    }
     while p < end {
         let next = p + glyph(s + p, end - p).bytes
         if next >= end { return p }

@@ -133,6 +133,113 @@ pub fn labels() -> i64 {
 // Keep combining marks, emoji sequences and flags intact.
 pub fn test_unicode() = unicode()
 
+// Every scalar in these clusters occupies three UTF-8 bytes.
+fn expect_wide_cluster(s: *u8) {
+    let n = length(s)
+    expect_equal(ui.width(s, n), 2)
+    expect_equal(ui.glyph(s, n).bytes, n)
+    var end = 3
+    while end <= n {
+        let g = ui.glyph_prefix(s, end)
+        expect(g.safe && g.bytes == end && g.cells == 2)
+        expect_equal(ui.previous(s, end), 0)
+        end += 3
+    }
+}
+
+// Group adjacent jamo, extended jamo and partially composed syllables in both directions.
+pub fn test_hangul() {
+    expect_wide_cluster("한")
+    expect_wide_cluster("각")
+    expect_wide_cluster("ᄀ각")
+    expect_wide_cluster("ᄀ각")
+    expect_wide_cluster("ᄀ나ᅥᆨᆫ")
+    expect_wide_cluster("ꥠힰퟋ")
+    expect_wide_cluster("ᅟᅠᆨ")
+    let line = "Aꥠힰퟋ한각"
+    expect_equal(ui.width(line, length(line)), 7)
+    expect_equal(ui.previous(line, length(line)), length("Aꥠힰퟋ한"))
+    expect_equal(ui.previous(line, length("Aꥠힰퟋ한")), length("Aꥠힰퟋ"))
+    expect_equal(ui.previous(line, length("Aꥠힰퟋ")), 1)
+}
+
+fn expect_break(s: *u8, at: i64) {
+    let n = length(s)
+    expect_equal(ui.glyph(s, n).bytes, at)
+    expect_equal(ui.glyph_prefix(s, n).bytes, at)
+    expect_equal(ui.previous(s, n), at)
+}
+
+fn expect_reverse(s: *u8, count: i64) {
+    let n = length(s)
+    var pos = 0
+    var seen = 0
+    while pos < n {
+        let end = pos + ui.glyph(s + pos, n - pos).bytes
+        expect_equal(ui.previous(s, end), pos)
+        pos = end
+        seen += 1
+    }
+    expect_equal(seen, count)
+}
+
+// Find the same boundaries backward through adjacent clusters and malformed bytes.
+pub fn test_reverse_clusters() {
+    expect_reverse("Aが한〮é👩‍⚕️Z", 6)
+    expect_reverse("x🇦🇧🇨🇩🇪ᄀ나ᅥᆨᆫ", 5)
+    expect_reverse("x🏴\xf3\xa0\x81\xa7\xf3\xa0\x81\xbf👩‍❤️‍👩", 3)
+    expect_reverse("a\xe2\x80\x8d한ᆨ", 3)
+    expect_reverse("\xcc\x81\xcc\x81á", 3)
+    expect_reverse("\x80\x80\x80\x80\x80\xed\xa0\x80ź", 9)
+    expect_reverse("한\x1b\xcc\x81👩\xe2\x80\x8d", 5)
+}
+
+// Never let a stray jamo erase an unrelated letter, accent or previous syllable.
+pub fn test_hangul_breaks() {
+    expect_break("Aᆨ", 1)
+    expect_break("xᅡᆨ", 1)
+    expect_break("éᅡ", 3)
+    expect_break("ᄀᆨ", 3)
+    expect_break("한ᅡ", 3)
+    expect_break("가가", 3)
+    expect_break("한ᅡ", 9)
+    expect_break("ᄀ́ᅡ", 5)
+    expect_break("ㄱㅏ", 3)
+    expect_break("🇰🇷ᆨ", 8)
+    expect(!ui.glyph("ᆨ", 3).safe)
+    expect(!ui.glyph("ힰ", 3).safe)
+    expect_equal(ui.glyph("가", 5).bytes, 3)
+}
+
+// Count combining East Asian tone and voicing marks with their bases.
+pub fn test_east_asian_marks() {
+    expect_wide_cluster("글〮")
+    expect_wide_cluster("한〯")
+    expect_wide_cluster("字〪")
+    expect_wide_cluster("が")
+    expect_wide_cluster("ぱ")
+    // The spacing dakuten and handakuten are separate characters.
+    expect_break("か゛", 3)
+    expect_break("は゜", 3)
+    expect(!ui.glyph("゙", 3).safe)
+    expect(!ui.glyph("〮", 3).safe)
+}
+
+// Clip labels after complete clusters and isolate the placeholder for a stray vowel.
+pub fn test_east_asian_labels() {
+    var d = zeroed(ui.Screen)
+    ui.init(&d)
+    defer ui.destroy(&d)
+    let f = ui.begin(&d, 4, 3)
+    expect_equal(ui.label(f, 0, 0, 3, "ꥠힰퟋAB", ui.ALIGN_LEFT, 0), 3)
+    expect_equal(ui.label(f, 0, 1, 3, "한〮AB", ui.ALIGN_LEFT, 0), 3)
+    expect_equal(ui.label(f, 0, 2, 3, "がAB", ui.ALIGN_LEFT, 0), 3)
+    expect_equal(ui.text(f, 0, 3, "AᅡᆨB", 0), 3)
+    let b = ui.encode(&d)
+    expect(contains(b, "ꥠힰퟋ…") && contains(b, "한〮…"))
+    expect(contains(b, "が…") && contains(b, "A?B"))
+}
+
 fn expect_emoji(s: *u8) {
     let n = length(s)
     let g = ui.glyph(s, n)
