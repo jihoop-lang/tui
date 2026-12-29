@@ -9,7 +9,7 @@ jihoop으로 만든 터미널 UI 라이브러리입니다. 키 입력과 붙여�
 
 ## 실행하기
 
-Git과 [Jihoop 0.21.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
+Git과 [Jihoop 0.26.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
 카탈로그에서 갤러리를 확인하고 라이선스와 함께 설치하세요.
 
 ```sh
@@ -65,9 +65,7 @@ out/tui
 ## 내 프로그램에서 쓰기
 
 프로젝트에서 `jihoop add tui`를 실행하면 `main` 브랜치의 라이브러리를
-가져옵니다. 0.3.0 버전을 고르려면
-`jihoop add tui git https://github.com/jihoop-lang/tui.git tag v0.3.0`을
-사용하세요. `project.jhp`와 `jihoop.lock`을 함께 커밋하세요.
+가져옵니다. `project.jhp`와 `jihoop.lock`을 함께 커밋하세요.
 
 바로 옆 디렉터리에서 개발할 때는 `jihoop add tui path ../tui`를 사용하세요.
 [작은 예제](README.md#draw-a-frame)는 한 줄을 가운데 정렬하고 키 입력을 기다립니다.

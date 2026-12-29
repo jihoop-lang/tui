@@ -24,10 +24,10 @@ fn capture(ctx: *Context, words: []str, cwd: str, mode: term.Mode, status: i64, 
     term.close_input(child)
     let code = term.wait_child(child, 4000)
     var buf = zeroed([4096]u8)
-    let n = term.read_fd(child.reader, &buf[0], 4096, 1000)
+    let n = term.read_fd(child.reader, &buf[0], buf.len, 1000)
     term.close(child)
     expect_equal(code, status)
-    expect(n >= 0)
+    if n < 0 || n > buf.len { fail("invalid pipe byte count"); return }
     expect_equal(str(buf[..n]), expected)
 }
 
@@ -51,6 +51,18 @@ pub fn test_framing(ctx: *Context) {
         Err(error) => expect_equal(error, "end of stream")
     }
     pty.close_fd(pair.read_fd)
+}
+
+// Reject a frame offset outside the buffered bytes before trying to read.
+pub fn test_offset(ctx: *Context) {
+    let reader = term.frame_reader(ctx.mem, -1)
+    for offset in [-1, 1] {
+        reader.start = offset
+        match term.take(reader, "x", 0) {
+            Ok(_) => fail("accepted invalid frame offset")
+            Err(error) => expect_equal(error, "invalid terminal offset")
+        }
+    }
 }
 
 // Pass empty strings, Hangul, a newline and shell syntax as literal arguments.

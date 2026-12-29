@@ -47,13 +47,16 @@ pub fn take(frames: *Frames, marker: str, timeout_ms: i64) -> Result(str, str) {
     if timeout_ms < 0 || timeout_ms > 2147483647 { return Err("invalid terminal timeout") }
     let deadline = millis() + timeout_ms
     let data = frames.storage
-    var start = frames.start
+    let first = frames.start
+    var start = first
     while true {
         let bytes = view(data)
+        if first < 0 || start < first || start > bytes.len { return Err("invalid terminal offset") }
         match index_of(str(bytes[start..]), marker) {
             Some(at) => {
                 let end = start + at + marker.len
-                let frame = str(bytes[frames.start..end])
+                if end < first || end > bytes.len { return Err("invalid terminal frame") }
+                let frame = str(bytes[first..end])
                 frames.start = end
                 return Ok(frame)
             }
@@ -79,7 +82,7 @@ pub fn until(frames: *Frames, marker: str) -> str {
         Err(error) => {
             let bytes = view(frames.storage)
             let start = if bytes.len - frames.start > 200 { bytes.len - 200 } else { frames.start }
-            let tail = str(bytes[start..])
+            let tail = if start >= 0 && start <= bytes.len { str(bytes[start..]) } else { "" }
             fail(format(frames.storage.arena, f"{error} waiting for {marker} in {tail}"))
             ""
         }

@@ -43,14 +43,17 @@ fn pasted(d: *Decoder, s: *u8, n: i64, key: *Key) -> i64 {
     while i < n {
         if s[i] == 27 {
             var j = 1
-            while j < 6 && i + j < n && s[i + j] == stop[j] { j += 1 }
-            if j == 6 {
+            while j < stop.len {
+                if j == n - i || s[i + j] != stop[j] { break }
+                j += 1
+            }
+            if j == stop.len {
                 if i > 0 { break }
                 d.pasting = false
                 key.code = PASTE_END
-                return 6
+                return stop.len
             }
-            if i + j == n { break }
+            if j == n - i { break }
         }
         i += 1
     }

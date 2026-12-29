@@ -76,6 +76,7 @@ pub fn borders() -> i64 {
 pub fn frames() -> i64 {
     var d = zeroed(ui.Screen)
     ui.init(&d)
+    defer ui.destroy(&d)
     if ui.begin(&d, 5, 0) != null || ui.begin(&d, 65535, 65535) != null { return 20 }
     let ink = ui.style(0x010203, 0x040506, ui.BOLD)
     var i = 0
@@ -95,13 +96,13 @@ pub fn frames() -> i64 {
         if i == 2 && (!contains(b, " b") || contains(b, "한") || contains(b, "[2J")) { return 25 }
         i += 1
     }
-    ui.destroy(&d)
     0
 }
 
 pub fn labels() -> i64 {
     var d = zeroed(ui.Screen)
     ui.init(&d)
+    defer ui.destroy(&d)
     var i = 0
     while i < 2 {
         let f = ui.begin(&d, 9, 10)
@@ -126,7 +127,6 @@ pub fn labels() -> i64 {
         if i == 1 && b.len != 0 { return 40 }
         i += 1
     }
-    ui.destroy(&d)
     0
 }
 
@@ -205,6 +205,24 @@ pub fn test_presentation() {
 
 // Decode keys, partial escape sequences and bracketed paste.
 pub fn test_keys() = keys()
+
+// Keep every partial paste terminator pending and pass a false prefix through.
+pub fn test_paste_end() {
+    var d = zeroed(ui.Decoder)
+    var k = zeroed(ui.Key)
+    d.pasting = true
+    let marker = "\x1b[201~"
+    for n in 1..marker.len {
+        expect_equal(ui.decode(&d, marker, n, true, &k), 0)
+        expect(d.pasting)
+    }
+    expect_equal(ui.decode(&d, "\x1b[201!\x1b[201~", 12, false, &k), 6)
+    expect_equal(k.code, ui.PASTE)
+    expect_equal(k.bytes, 6)
+    expect_equal(ui.decode(&d, marker, marker.len, false, &k), marker.len)
+    expect_equal(k.code, ui.PASTE_END)
+    expect(!d.pasting)
+}
 
 // Draw borders and ignore clipped rectangles.
 pub fn test_borders() = borders()
