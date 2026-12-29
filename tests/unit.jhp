@@ -170,6 +170,30 @@ fn expect_break(s: *u8, at: i64) {
     expect_equal(ui.previous(s, n), at)
 }
 
+fn expect_reverse(s: *u8, count: i64) {
+    let n = length(s)
+    var pos = 0
+    var seen = 0
+    while pos < n {
+        let end = pos + ui.glyph(s + pos, n - pos).bytes
+        expect_equal(ui.previous(s, end), pos)
+        pos = end
+        seen += 1
+    }
+    expect_equal(seen, count)
+}
+
+// Find the same boundaries backward through adjacent clusters and malformed bytes.
+pub fn test_reverse_clusters() {
+    expect_reverse("Aが한〮é👩‍⚕️Z", 6)
+    expect_reverse("x🇦🇧🇨🇩🇪ᄀ나ᅥᆨᆫ", 5)
+    expect_reverse("x🏴\xf3\xa0\x81\xa7\xf3\xa0\x81\xbf👩‍❤️‍👩", 3)
+    expect_reverse("a\xe2\x80\x8d한ᆨ", 3)
+    expect_reverse("\xcc\x81\xcc\x81á", 3)
+    expect_reverse("\x80\x80\x80\x80\x80\xed\xa0\x80ź", 9)
+    expect_reverse("한\x1b\xcc\x81👩\xe2\x80\x8d", 5)
+}
+
 // Never let a stray jamo erase an unrelated letter, accent or previous syllable.
 pub fn test_hangul_breaks() {
     expect_break("Aᆨ", 1)
