@@ -27,6 +27,7 @@ pub const RESIZE: i64 = 0x110024
 pub const CLOSE: i64 = 0x110025
 pub const WAKE: i64 = 0x110026
 
+import std.bytes { equal_bytes }
 import std.utf8
 import "unicode.jhp" { scalar, scalar_bytes, expected_bytes, printable }
 
@@ -98,7 +99,6 @@ fn named(final: i64, param: i64) -> i64 {
     if param >= 11 && param <= 15 { return F1 + param - 11 }
     if param >= 17 && param <= 21 { return F1 + param - 12 }
     if param == 23 || param == 24 { return F1 + param - 13 }
-    if param == 200 { return PASTE_BEGIN }
     UNKNOWN
 }
 
@@ -123,10 +123,21 @@ fn sequence(d: *Decoder, s: *u8, n: i64, key: *Key) -> i64 {
     var known = true
     while i < n && i < 64 {
         let ch = s[i]
+        // A control, a new Escape or a UTF-8 lead byte cannot be part of
+        // the sequence. Leave it for the next event, even on a short read.
+        if ch < 32 || ch >= 127 { key.code = UNKNOWN; return i }
         i += 1
-        if ch >= 64 && ch <= 126 {
+        if ch >= 64 {
             key.code = UNKNOWN
             if !known { return i }
+            // Paste framing is literal. A modified tilde key or an SS3
+            // sequence must not switch subsequent reads to paste mode.
+            let start = "\x1b[200~"
+            if i == start.len && equal_bytes(s, start, i) {
+                d.pasting = true
+                key.code = PASTE_BEGIN
+                return i
+            }
             let mods = if field == 0 { 0 } else { params[1] - 1 }
             if mods < 0 || mods > 7 { return i }
             if field == 2 {
@@ -148,7 +159,6 @@ fn sequence(d: *Decoder, s: *u8, n: i64, key: *Key) -> i64 {
             if key.code == UNKNOWN { return i }
             key.mods = mods
             if ch == 'Z' { key.mods = key.mods | SHIFT }
-            if key.code == PASTE_BEGIN { d.pasting = true }
             return i
         }
         if ch >= '0' && ch <= '9' && params[field] <= 0x110000 {

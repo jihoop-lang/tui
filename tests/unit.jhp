@@ -278,6 +278,48 @@ pub fn test_invalid_reports() {
     expect_key("\x1b[27;2;97u", ui.UNKNOWN, 0, null)
 }
 
+fn interrupted(seq: *u8, prefix: i64, code: i64, size: i64) {
+    var d = zeroed(ui.Decoder)
+    var k = zeroed(ui.Key)
+    for i in 0..prefix + 1 { expect_equal(ui.decode(&d, seq, i, false, &k), 0) }
+    // Once the next event starts, the broken prefix can be dropped right
+    // away, even if the new event itself is still incomplete.
+    for i in prefix + 1..length(seq) + 1 {
+        expect_equal(ui.decode(&d, seq, i, false, &k), prefix)
+        expect(k.code == ui.UNKNOWN && k.mods == 0 && k.text == null)
+        expect(!d.pasting)
+    }
+    expect_equal(ui.decode(&d, seq + prefix, length(seq) - prefix, false, &k), size)
+    expect_equal(k.code, code)
+}
+
+// Leave controls, UTF-8 and a fresh escape sequence after an interrupted key.
+pub fn test_interrupted_sequences() {
+    interrupted("\x1b[1;\x1b[DB", 4, ui.LEFT, 3)
+    interrupted("\x1b[1;한B", 4, 54620, 3)
+    interrupted("\x1bO\x7fB", 2, ui.BACKSPACE, 1)
+    interrupted("\x1b[27;5;\r", 7, ui.ENTER, 1)
+    interrupted("\x1b[?\x1b[200~abc", 3, ui.PASTE_BEGIN, 6)
+}
+
+// Enter paste mode only for the literal bracketed-paste opening marker.
+pub fn test_paste_begin() {
+    expect_key("\x1b[200;5~", ui.UNKNOWN, 0, null)
+    expect_key("\x1b[0200~", ui.UNKNOWN, 0, null)
+    expect_key("\x1bO200~", ui.UNKNOWN, 0, null)
+    var d = zeroed(ui.Decoder)
+    var k = zeroed(ui.Key)
+    let seq: *u8 = "\x1b[200~\x1b[54620u\x1b[201~"
+    for i in 0..6 { expect_equal(ui.decode(&d, seq, i, false, &k), 0) }
+    expect(!d.pasting)
+    expect_equal(ui.decode(&d, seq, length(seq), false, &k), 6)
+    expect(d.pasting && k.code == ui.PASTE_BEGIN)
+    expect_equal(ui.decode(&d, seq + 6, length(seq) - 6, false, &k), 8)
+    expect(k.code == ui.PASTE && k.bytes == 8 && equal_bytes(k.text, "\x1b[54620u", 8))
+    expect_equal(ui.decode(&d, seq + 14, 6, false, &k), 6)
+    expect(!d.pasting && k.code == ui.PASTE_END)
+}
+
 // Keep every partial paste terminator pending and pass a false prefix through.
 pub fn test_paste_end() {
     var d = zeroed(ui.Decoder)

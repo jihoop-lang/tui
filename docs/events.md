@@ -15,6 +15,9 @@ If you call `ui.decode` directly, use a separate `ui.Decoder` for each
 stream. A zero return means the event is incomplete. Retain the bytes
 and try again with more input. The returned text borrows either the input
 or the decoder's storage. Copy `key.bytes` bytes before reusing either.
+If a control byte, another Escape or a UTF-8 character interrupts a key
+sequence, `ui.decode` returns `ui.UNKNOWN` for the broken prefix. Decode
+the remaining bytes again to get the next key.
 
 ## Paste and resize
 
