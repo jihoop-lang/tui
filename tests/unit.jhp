@@ -1,7 +1,7 @@
 import "../mod.jhp" as ui
 import std {
     arena { Buffer }
-    bytes { length, equal }
+    bytes { length, equal, equal_bytes }
     testing { expect, expect_equal }
 }
 
@@ -57,6 +57,93 @@ pub fn keys() -> i64 {
     if ui.decode(&d, cancel + 1, 3, false, &k) != 3 || k.code != ui.UP { return 27 }
     if ui.decode(&d, "\x1b[Z", 3, false, &k) != 3 || k.code != ui.TAB || k.mods != ui.SHIFT { return 28 }
     0
+}
+
+fn mouse(seq: *u8, mods: i64, x: i64, y: i64) -> ui.MouseAction {
+    var d = zeroed(ui.Decoder)
+    var k = zeroed(ui.Key)
+    let n = length(seq)
+    for i in 0..n { expect_equal(ui.decode(&d, seq, i, false, &k), 0) }
+    expect_equal(ui.decode(&d, seq, n, false, &k), n)
+    expect_equal(k.code, ui.MOUSE)
+    expect_equal(k.mods, mods)
+    expect(k.text == null && k.bytes == 0)
+    expect_equal(k.mouse.x, x)
+    expect_equal(k.mouse.y, y)
+    k.mouse.action
+}
+
+// Decode split SGR packets, preserve the released button and report zero-based cells.
+pub fn test_mouse_reports() {
+    match mouse("\x1b[<0;1;1M", 0, 0, 0) {
+        ui.MousePress(b) => expect(b == ui.LeftButton)
+        _ => expect(false)
+    }
+    match mouse("\x1b[<29;4096;32768m", ui.CTRL | ui.ALT | ui.SHIFT, 4095, 32767) {
+        ui.MouseRelease(b) => expect(b == ui.MiddleButton)
+        _ => expect(false)
+    }
+    match mouse("\x1b[<50;4;2M", ui.CTRL, 3, 1) {
+        ui.MouseDrag(b) => expect(b == ui.RightButton)
+        _ => expect(false)
+    }
+    match mouse("\x1b[<35;1;1M", 0, 0, 0) {
+        ui.MouseMove => {}
+        _ => expect(false)
+    }
+    let dx = [0, 0, -1, 1]
+    let dy = [-1, 1, 0, 0]
+    let wheels: [4]*u8 = ["\x1b[<72;3;2M", "\x1b[<73;3;2M", "\x1b[<74;3;2M", "\x1b[<75;3;2M"]
+    for i, seq in wheels {
+        match mouse(seq, ui.ALT, 2, 1) {
+            ui.MouseWheel(x, y) => expect(x == dx[i] && y == dy[i])
+            _ => expect(false)
+        }
+    }
+}
+
+// Keep legacy coordinates together, including a literal q and the largest byte.
+pub fn test_mouse_legacy() {
+    match mouse("\x1b[M q\xff", 0, 80, 222) {
+        ui.MousePress(b) => expect(b == ui.LeftButton)
+        _ => expect(false)
+    }
+    match mouse("\x1b[M#!!", 0, 0, 0) {
+        ui.MouseRelease(b) => expect(b == ui.UnknownButton)
+        _ => expect(false)
+    }
+    match mouse("\x1b[MB!q", 0, 0, 80) {
+        ui.MouseDrag(b) => expect(b == ui.RightButton)
+        _ => expect(false)
+    }
+}
+
+// Keep malformed reports out of text, leave the next key intact and honor paste framing.
+pub fn test_mouse_stream() {
+    var d = zeroed(ui.Decoder)
+    var k = zeroed(ui.Key)
+    let invalid: [11]*u8 = ["\x1b[<;1;1M", "\x1b[<0;;1M", "\x1b[<0;1;M", "\x1b[<0;0;2M",
+                "\x1b[<0;1;2;3M", "\x1b[<0;1;2147483648M", "\x1b[<0;1;1X", "\x1b[<64;1;1m",
+                "\x1b[<128;1;1M", "\x1b[<96;1;1M", "\x1b[M  !"]
+    for seq in invalid {
+        expect_equal(ui.decode(&d, seq, length(seq), false, &k), length(seq))
+        expect(k.code == ui.UNKNOWN && k.mods == 0 && k.text == null)
+    }
+    let broken: *u8 = "\x1b[<2;\x1b[A"
+    expect_equal(ui.decode(&d, broken, length(broken), false, &k), 5)
+    expect_equal(k.code, ui.UNKNOWN)
+    expect_equal(ui.decode(&d, broken + 5, 3, false, &k), 3)
+    expect_equal(k.code, ui.UP)
+    expect_equal(ui.decode(&d, broken, 5, true, &k), 5)
+    expect_equal(k.code, ui.UNKNOWN)
+    expect_equal(ui.decode(&d, "\x1b[M\x1b[A", 6, false, &k), 3)
+    expect_equal(k.code, ui.UNKNOWN)
+    let packet = "\x1b[<0;1;2M"
+    expect_equal(ui.decode(&d, "\x1b[200~", 6, false, &k), 6)
+    expect_equal(ui.decode(&d, packet, packet.len, false, &k), packet.len)
+    expect(k.code == ui.PASTE && k.bytes == packet.len)
+    expect_equal(ui.decode(&d, "\x1b[201~", 6, false, &k), 6)
+    expect(!d.pasting)
 }
 
 // A drawing callback returns no value, including on the last call to text.
@@ -130,8 +217,180 @@ pub fn labels() -> i64 {
     0
 }
 
+// Keep nonspacing and enclosing marks with their base in both directions.
+pub fn test_mark_cells() {
+    let samples: [9]*u8 = ["שָׁ", "نُ", "ก่", "क़", "ཀི", "а҈", "A⃝", "𝅘𝅧𝅥", "𞤀𞥄"]
+    for s in samples {
+        let n = length(s)
+        let g = ui.glyph(s, n)
+        expect(g.safe)
+        expect_equal(g.cells, 1)
+        expect_equal(g.bytes, n)
+        var end = 0
+        while end < n {
+            end += ui.expected_bytes(s[end] as i64)
+            let prefix = ui.glyph_prefix(s, end)
+            expect(prefix.safe && prefix.cells == 1)
+            expect_equal(prefix.bytes, end)
+            expect_equal(ui.previous(s, end), 0)
+        }
+    }
+    let mixed = "Aשָׁنُก่क़"
+    expect_equal(ui.width(mixed, length(mixed)), 5)
+    expect_equal(ui.previous(mixed, length(mixed)), length("Aשָׁنُก่"))
+    expect_equal(ui.previous(mixed, length("Aשָׁ")), 1)
+    let wide = "字\xf3\xa0\x84\x80"
+    expect_equal(ui.glyph(wide, length(wide)).bytes, length(wide))
+    expect_equal(ui.width(wide, length(wide)), 2)
+}
+
+// A mark after a line break, a control, or malformed input needs its own placeholder.
+pub fn test_orphan_marks() {
+    let marks: [4]*u8 = ["ָ", "่", "҈", "𞥄"]
+    for s in marks {
+        let g = ui.glyph(s, length(s))
+        expect(!g.safe)
+        expect_equal(g.cells, 1)
+        expect_equal(g.bytes, length(s))
+    }
+    let s = "X\n่"
+    expect_equal(ui.previous(s, length(s)), 2)
+    expect_equal(ui.glyph_prefix("ก\xe0\xb9", 5).bytes, 3)
+    expect_equal(ui.glyph("क\x1b़", 7).bytes, 3)
+    expect_equal(ui.glyph("\xff़", 4).bytes, 1)
+    // Spacing vowel signs and punctuation still take cells of their own.
+    expect_equal(ui.width("कि", 6), 2)
+    expect_equal(ui.width("שָׁ!", length("שָׁ!")), 2)
+}
+
+// Clip labels after all the marks and repaint a changed mark in the same cell.
+pub fn test_mark_labels() {
+    var d = zeroed(ui.Screen)
+    ui.init(&d)
+    defer ui.destroy(&d)
+    let first = ui.begin(&d, 2, 4)
+    expect_equal(ui.label(first, 0, 0, 3, "ก่क़XY", ui.ALIGN_LEFT, 0), 3)
+    expect_equal(ui.text(first, 0, 1, "่ก่!", 0), 3)
+    let out = ui.encode(&d)
+    expect(contains(out, "ก่क़…"))
+    expect(contains(out, "?ก่!"))
+    let next = ui.begin(&d, 2, 4)
+    ui.label(next, 0, 0, 3, "ก้क़XY", ui.ALIGN_LEFT, 0)
+    ui.text(next, 0, 1, "่ก่!", 0)
+    let diff = ui.encode(&d)
+    expect(contains(diff, "ก้"))
+    expect(!contains(diff, "ก่"))
+}
+
 // Keep combining marks, emoji sequences and flags intact.
 pub fn test_unicode() = unicode()
+
+// Every scalar in these clusters occupies three UTF-8 bytes.
+fn expect_wide_cluster(s: *u8) {
+    let n = length(s)
+    expect_equal(ui.width(s, n), 2)
+    expect_equal(ui.glyph(s, n).bytes, n)
+    var end = 3
+    while end <= n {
+        let g = ui.glyph_prefix(s, end)
+        expect(g.safe && g.bytes == end && g.cells == 2)
+        expect_equal(ui.previous(s, end), 0)
+        end += 3
+    }
+}
+
+// Group adjacent jamo, extended jamo and partially composed syllables in both directions.
+pub fn test_hangul() {
+    expect_wide_cluster("한")
+    expect_wide_cluster("각")
+    expect_wide_cluster("ᄀ각")
+    expect_wide_cluster("ᄀ각")
+    expect_wide_cluster("ᄀ나ᅥᆨᆫ")
+    expect_wide_cluster("ꥠힰퟋ")
+    expect_wide_cluster("ᅟᅠᆨ")
+    let line = "Aꥠힰퟋ한각"
+    expect_equal(ui.width(line, length(line)), 7)
+    expect_equal(ui.previous(line, length(line)), length("Aꥠힰퟋ한"))
+    expect_equal(ui.previous(line, length("Aꥠힰퟋ한")), length("Aꥠힰퟋ"))
+    expect_equal(ui.previous(line, length("Aꥠힰퟋ")), 1)
+}
+
+fn expect_break(s: *u8, at: i64) {
+    let n = length(s)
+    expect_equal(ui.glyph(s, n).bytes, at)
+    expect_equal(ui.glyph_prefix(s, n).bytes, at)
+    expect_equal(ui.previous(s, n), at)
+}
+
+fn expect_reverse(s: *u8, count: i64) {
+    let n = length(s)
+    var pos = 0
+    var seen = 0
+    while pos < n {
+        let end = pos + ui.glyph(s + pos, n - pos).bytes
+        expect_equal(ui.previous(s, end), pos)
+        pos = end
+        seen += 1
+    }
+    expect_equal(seen, count)
+}
+
+// Find the same boundaries backward through adjacent clusters and malformed bytes.
+pub fn test_reverse_clusters() {
+    expect_reverse("Aが한〮é👩‍⚕️Z", 6)
+    expect_reverse("x🇦🇧🇨🇩🇪ᄀ나ᅥᆨᆫ", 5)
+    expect_reverse("x🏴\xf3\xa0\x81\xa7\xf3\xa0\x81\xbf👩‍❤️‍👩", 3)
+    expect_reverse("a\xe2\x80\x8d한ᆨ", 3)
+    expect_reverse("\xcc\x81\xcc\x81á", 3)
+    expect_reverse("\x80\x80\x80\x80\x80\xed\xa0\x80ź", 9)
+    expect_reverse("한\x1b\xcc\x81👩\xe2\x80\x8d", 5)
+}
+
+// Never let a stray jamo erase an unrelated letter, accent or previous syllable.
+pub fn test_hangul_breaks() {
+    expect_break("Aᆨ", 1)
+    expect_break("xᅡᆨ", 1)
+    expect_break("éᅡ", 3)
+    expect_break("ᄀᆨ", 3)
+    expect_break("한ᅡ", 3)
+    expect_break("가가", 3)
+    expect_break("한ᅡ", 9)
+    expect_break("ᄀ́ᅡ", 5)
+    expect_break("ㄱㅏ", 3)
+    expect_break("🇰🇷ᆨ", 8)
+    expect(!ui.glyph("ᆨ", 3).safe)
+    expect(!ui.glyph("ힰ", 3).safe)
+    expect_equal(ui.glyph("가", 5).bytes, 3)
+}
+
+// Count combining East Asian tone and voicing marks with their bases.
+pub fn test_east_asian_marks() {
+    expect_wide_cluster("글〮")
+    expect_wide_cluster("한〯")
+    expect_wide_cluster("字〪")
+    expect_wide_cluster("が")
+    expect_wide_cluster("ぱ")
+    // The spacing dakuten and handakuten are separate characters.
+    expect_break("か゛", 3)
+    expect_break("は゜", 3)
+    expect(!ui.glyph("゙", 3).safe)
+    expect(!ui.glyph("〮", 3).safe)
+}
+
+// Clip labels after complete clusters and isolate the placeholder for a stray vowel.
+pub fn test_east_asian_labels() {
+    var d = zeroed(ui.Screen)
+    ui.init(&d)
+    defer ui.destroy(&d)
+    let f = ui.begin(&d, 4, 3)
+    expect_equal(ui.label(f, 0, 0, 3, "ꥠힰퟋAB", ui.ALIGN_LEFT, 0), 3)
+    expect_equal(ui.label(f, 0, 1, 3, "한〮AB", ui.ALIGN_LEFT, 0), 3)
+    expect_equal(ui.label(f, 0, 2, 3, "がAB", ui.ALIGN_LEFT, 0), 3)
+    expect_equal(ui.text(f, 0, 3, "AᅡᆨB", 0), 3)
+    let b = ui.encode(&d)
+    expect(contains(b, "ꥠힰퟋ…") && contains(b, "한〮…"))
+    expect(contains(b, "が…") && contains(b, "A?B"))
+}
 
 fn expect_emoji(s: *u8) {
     let n = length(s)
@@ -205,6 +464,120 @@ pub fn test_presentation() {
 
 // Decode keys, partial escape sequences and bracketed paste.
 pub fn test_keys() = keys()
+
+fn expect_key(seq: *u8, code: i64, mods: i64, text: *u8) {
+    var d = zeroed(ui.Decoder)
+    var k = zeroed(ui.Key)
+    let n = length(seq)
+    for i in 0..n {
+        expect_equal(ui.decode(&d, seq, i, false, &k), 0)
+        expect(!d.pasting)
+    }
+    expect_equal(ui.decode(&d, seq, n, false, &k), n)
+    expect(!d.pasting)
+    expect_equal(k.code, code)
+    expect_equal(k.mods, mods)
+    if text == null {
+        expect(k.text == null && k.bytes == 0)
+    } else {
+        expect_equal(k.bytes, length(text))
+        expect(k.text != null && equal_bytes(k.text, text, k.bytes))
+    }
+}
+
+// Recover UTF-8 for CSI-u keys, including four-byte scalars and modified text.
+pub fn test_csi_u() {
+    expect_key("\x1b[97u", 97, 0, "a")
+    expect_key("\x1b[233;3u", 233, ui.ALT, "é")
+    expect_key("\x1b[54620;1u", 54620, 0, "한")
+    expect_key("\x1b[128640u", 128640, 0, "🚀")
+    expect_key("\x1b[13;2u", ui.ENTER, ui.SHIFT, null)
+    expect_key("\x1b[127;3u", ui.BACKSPACE, ui.ALT, null)
+    // Extended keyboards reserve private-use codes for function keys.
+    expect_key("\x1b[57376u", 57376, 0, null)
+}
+
+// Decode xterm modifyOtherKeys without confusing text with tilde key numbers.
+pub fn test_modify_other_keys() {
+    expect_key("\x1b[27;1;54620~", 54620, 0, "한")
+    expect_key("\x1b[27;8;97~", 97, ui.SHIFT | ui.ALT | ui.CTRL, "a")
+    expect_key("\x1b[27;5;9~", ui.TAB, ui.CTRL, null)
+    expect_key("\x1b[27;2;13~", ui.ENTER, ui.SHIFT, null)
+    expect_key("\x1b[27;1;200~", 200, 0, "È")
+    expect_key("\x1b[27;1;57376~", 57376, 0, "\xee\x80\xa0")
+    expect_key("\x1b[3;5~", ui.DELETE, ui.CTRL, null)
+}
+
+// Keep numeric text on its own decoder without changing adjacent input.
+pub fn test_report_storage() {
+    var a = zeroed(ui.Decoder)
+    var b = zeroed(ui.Decoder)
+    var k = zeroed(ui.Key)
+    var other = zeroed(ui.Key)
+    let input: *u8 = "\x1b[54620ux"
+    let n = ui.decode(&a, input, 9, false, &k)
+    expect_equal(n, 8)
+    expect_equal(ui.decode(&b, "\x1b[128640u", 9, false, &other), 9)
+    expect(k.bytes == 3 && equal_bytes(k.text, "한", 3))
+    expect(other.bytes == 4 && equal_bytes(other.text, "🚀", 4))
+    expect(equal(input, "\x1b[54620ux"))
+    expect_equal(ui.decode(&a, input + n, 1, false, &k), 1)
+    expect_equal(k.code, 120)
+}
+
+// Reject invalid scalar values, modifier fields and extra parameters as one event.
+pub fn test_invalid_reports() {
+    expect_key("\x1b[55296u", ui.UNKNOWN, 0, null)
+    expect_key("\x1b[1114112;3u", ui.UNKNOWN, 0, null)
+    expect_key("\x1b[97;9u", ui.UNKNOWN, 0, null)
+    expect_key("\x1b[27;0;97~", ui.UNKNOWN, 0, null)
+    expect_key("\x1b[27;2;57343~", ui.UNKNOWN, 0, null)
+    expect_key("\x1b[27;3;97;2~", ui.UNKNOWN, 0, null)
+    expect_key("\x1b[3;2;97~", ui.UNKNOWN, 0, null)
+    expect_key("\x1b[27;2;97u", ui.UNKNOWN, 0, null)
+}
+
+fn interrupted(seq: *u8, prefix: i64, code: i64, size: i64) {
+    var d = zeroed(ui.Decoder)
+    var k = zeroed(ui.Key)
+    for i in 0..prefix + 1 { expect_equal(ui.decode(&d, seq, i, false, &k), 0) }
+    // Once the next event starts, the broken prefix can be dropped right
+    // away, even if the new event itself is still incomplete.
+    for i in prefix + 1..length(seq) + 1 {
+        expect_equal(ui.decode(&d, seq, i, false, &k), prefix)
+        expect(k.code == ui.UNKNOWN && k.mods == 0 && k.text == null)
+        expect(!d.pasting)
+    }
+    expect_equal(ui.decode(&d, seq + prefix, length(seq) - prefix, false, &k), size)
+    expect_equal(k.code, code)
+}
+
+// Leave controls, UTF-8 and a fresh escape sequence after an interrupted key.
+pub fn test_interrupted_sequences() {
+    interrupted("\x1b[1;\x1b[DB", 4, ui.LEFT, 3)
+    interrupted("\x1b[1;한B", 4, 54620, 3)
+    interrupted("\x1bO\x7fB", 2, ui.BACKSPACE, 1)
+    interrupted("\x1b[27;5;\r", 7, ui.ENTER, 1)
+    interrupted("\x1b[?\x1b[200~abc", 3, ui.PASTE_BEGIN, 6)
+}
+
+// Enter paste mode only for the literal bracketed-paste opening marker.
+pub fn test_paste_begin() {
+    expect_key("\x1b[200;5~", ui.UNKNOWN, 0, null)
+    expect_key("\x1b[0200~", ui.UNKNOWN, 0, null)
+    expect_key("\x1bO200~", ui.UNKNOWN, 0, null)
+    var d = zeroed(ui.Decoder)
+    var k = zeroed(ui.Key)
+    let seq: *u8 = "\x1b[200~\x1b[54620u\x1b[201~"
+    for i in 0..6 { expect_equal(ui.decode(&d, seq, i, false, &k), 0) }
+    expect(!d.pasting)
+    expect_equal(ui.decode(&d, seq, length(seq), false, &k), 6)
+    expect(d.pasting && k.code == ui.PASTE_BEGIN)
+    expect_equal(ui.decode(&d, seq + 6, length(seq) - 6, false, &k), 8)
+    expect(k.code == ui.PASTE && k.bytes == 8 && equal_bytes(k.text, "\x1b[54620u", 8))
+    expect_equal(ui.decode(&d, seq + 14, 6, false, &k), 6)
+    expect(!d.pasting && k.code == ui.PASTE_END)
+}
 
 // Keep every partial paste terminator pending and pass a false prefix through.
 pub fn test_paste_end() {

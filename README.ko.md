@@ -4,7 +4,7 @@
 
 [English](README.md) · [갤러리 소스](examples/gallery.jhp)
 
-jihoop으로 만든 터미널 UI 라이브러리입니다. 키 입력과 붙여넣기를
+jihoop으로 만든 터미널 UI 라이브러리입니다. 키 입력, 마우스 이벤트와 붙여넣기를
 구분하고, 이전 화면과 비교해 바뀐 부분만 24비트 색상으로 그립니다.
 
 ## 실행하기
@@ -36,6 +36,7 @@ out/tui
 ```
 
 **←**와 **→** 또는 **Shift+Tab**과 **Tab**으로 색을 고르고 **q**로 종료합니다.
+색상 칸을 클릭하거나 드래그하고 마우스 휠로도 색을 바꿀 수 있습니다.
 터미널을 24 × 13까지 줄이면 긴 이름이 자동으로 줄어듭니다.
 
 ## 라이브러리 검사하기
@@ -90,6 +91,19 @@ out/tui
    `ui.read_event(&term, timeout_ms, fd, &key)`를 쓰세요.
    `key.code == ui.WAKE`이면 알림 디스크립터에서 읽고,
    EOF나 오류가 발생한 디스크립터는 다음 대기에서 제외하세요.
+4. [마우스 입력](docs/ko/events.md#마우스-입력)은 기본적으로 꺼져 있습니다.
+   `ui.open` 다음에 `ui.set_mouse(&term, true)`를 호출하면 클릭, 드래그,
+   휠 이벤트를 받습니다. `key.code == ui.MOUSE`이면 `key.mouse.x`와
+   `key.mouse.y`가 0부터 시작하는 열과 행입니다. `ui.close`가 추적을 끕니다.
+
+## 바이트 위치에 커서 놓기
+
+`ui.boundary_at_or_before(s, n, offset)`은 해당 글자의 시작 위치를,
+`ui.boundary_at_or_after(s, n, offset)`은 끝 위치를 구합니다. 이미 글자
+경계에 있으면 두 함수 모두 그 위치를 돌려줍니다. 예를 들어 `A한B`에서
+바이트 위치 4는 한 음절을 이루는 두 자모 사이입니다. 두 함수는 각각 1과
+10을 돌려줍니다. [글자 단위로 이동하기](docs/ko/text.md)에서 범위를
+지정하거나 잘못된 바이트를 처리하는 방법을 확인하세요.
 
 ## 정해진 폭에 글자 맞추기
 
@@ -99,10 +113,19 @@ out/tui
 예를 들어 네 칸에 `한글판`을 쓰면 `한…`을 그리고 실제 사용한 칸 수인 3을
 반환합니다. 여백은 그대로 둡니다. 배경 전체를 칠하려면 먼저 `ui.fill`을 호출하세요.
 
-한글, 한자, 결합 악센트와 일부 이모지 시퀀스의 너비를 처리합니다.
+한글과 한자는 두 칸을 차지합니다. 폭이 없는 결합 부호와 글자를 감싸는 부호는
+앞 글자와 함께 처리하므로 `ก่`와 `שָׁ`는 각각 한 칸을 차지합니다.
 `👩‍⚕️`처럼 여러 문자가 결합한 이모지와 `🇰🇷` 같은 국기는 각각 두 칸을 차지합니다.
 너비가 모호한 문자는 한 칸으로 그립니다. 터미널마다 결과가 다를 수 있습니다.
 탭과 줄바꿈 처리는 앱에서 담당합니다. 제어 문자와 잘못된 바이트는 물음표로
 표시합니다. SIGKILL이나 비정상 종료 시 설정을 복원할 수 없습니다.
+
+## 결합 부호 표 확인하기
+
+라이브러리에 생성된 표가 들어 있습니다. 표를 확인하려면
+[DerivedGeneralCategory.txt](https://www.unicode.org/Public/18.0.0/ucd/extracted/DerivedGeneralCategory.txt)와
+[유니코드 라이선스](https://www.unicode.org/license.txt)를 내려받으세요.
+저장소 최상위에서 `jihoop scripts/marks.jhp DerivedGeneralCategory.txt license.txt --check`를
+실행합니다. `--check`를 빼면 `src/mark_data.jhp`를 다시 생성합니다.
 
 [Apache-2.0 라이선스](LICENSE)를 따릅니다.

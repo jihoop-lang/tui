@@ -1,0 +1,15 @@
+import "../mod.jhp" as ui
+import std.io { put }
+
+// Mark each transition so the parent can check the exact mode writes.
+fn main() -> i64 {
+    var t = zeroed(ui.Session)
+    if ui.set_mouse(&t, true) || !ui.open(&t) { return 1 }
+    put(1, "ready")
+    let enabled = ui.set_mouse(&t, true) && ui.set_mouse(&t, true)
+    put(1, "tracking")
+    let disabled = ui.set_mouse(&t, false) && ui.set_mouse(&t, false)
+    put(1, "stopped")
+    if !ui.close(&t) || !enabled || !disabled || ui.set_mouse(&t, true) { return 2 }
+    0
+}

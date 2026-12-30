@@ -5,7 +5,7 @@
 [Korean](README.ko.md) · [Gallery source](examples/gallery.jhp) · [jihoop](https://github.com/jihoop-lang/jihoop)
 
 A small terminal UI library written in jihoop. It owns the alternate
-screen, decodes a stream of keys and pastes, and sends only changed runs
+screen, decodes keys, mouse events and pastes, and sends only changed runs
 of cells to the terminal. The gallery uses 24-bit color, with no font
 or third-party runtime dependency.
 
@@ -37,8 +37,9 @@ out/tui --version
 out/tui
 ```
 
-Select a color with **←** and **→** or **Shift+Tab** and **Tab**. Resize
-the terminal down to 24 × 13 to see labels shorten. Quit with **q**.
+Select a color with **←** and **→** or **Shift+Tab** and **Tab**. You can
+also click or drag across the colors and use the wheel. Resize the terminal
+down to 24 × 13 to see labels shorten. Quit with **q**.
 
 ## Test the library
 
@@ -97,6 +98,14 @@ fn main() -> i64 {
 }
 ```
 
+## Place a cursor at a byte offset
+
+Use `ui.boundary_at_or_before(s, n, offset)` to move to the start of a
+glyph and `ui.boundary_at_or_after(s, n, offset)` to reach its end. Both
+keep an existing boundary unchanged. In `A한B`, byte offset 4 is between
+two jamo of the same syllable. The two calls return 1 and 10. See
+[moving by glyph](docs/text.md) for examples with ranges and invalid bytes.
+
 ## Fit a label to a column
 
 `ui.label(frame, x, y, width, text, alignment, style)` aligns text in
@@ -125,14 +134,19 @@ untouched. Use `ui.fill` first to color the whole field.
   To sleep until a key, signal, deadline or worker notification, call
   `read_event(&term, timeout_ms, fd, &key)`. When `key.code == WAKE`,
   drain the supplied descriptor or stop watching it on EOF or error.
+- [Mouse input](docs/events.md#mouse-input) is off by default. After
+  `ui.open`, call `ui.set_mouse(&term, true)` to request clicks, drags
+  and wheel events. For `key.code == ui.MOUSE`, use `key.mouse.x` and
+  `key.mouse.y` as zero-based cell coordinates. `ui.close` turns tracking off.
 - [Screen](src/screen.jhp) uses zero-based column and row coordinates.
   Draw into a fresh `begin` frame with `fill`, `text`, `label`, `write`, `box` and
   `cursor`. The cursor defaults to hidden. `begin` rejects dimensions
   outside 1–4096 and grids larger than 1,048,576 cells. Finish with
   `present` or take the bytes with `encode`. A repeated identical frame
   emits zero bytes. Use `invalidate` after external terminal output.
-- [Text](src/unicode.jhp) supports wide Hangul and CJK, combining accents
-  and common emoji clusters. Joined emoji such as `👩‍⚕️` and flags such
+- [Text](src/unicode.jhp) keeps nonspacing and enclosing marks with
+  their base, so `ก่` and `שָׁ` each take one cell. Wide Hangul and CJK
+  characters take two cells. Joined emoji such as `👩‍⚕️` and flags such
   as `🇰🇷` each take two cells. Ambiguous characters count as one cell.
   Widths can differ across terminals and Unicode versions. Control
   characters and malformed sequences render as question marks. Expand
@@ -141,5 +155,13 @@ untouched. Use `ui.fill` first to color the whole field.
 The library targets VT-compatible terminals with true color and bracketed
 paste. It uses `std.terminal` for raw input on each native host.
 Applications own the event loop, theme and widget state.
+
+## Checking the mark table
+
+The generated table ships with the library. To verify it, download
+[DerivedGeneralCategory.txt](https://www.unicode.org/Public/18.0.0/ucd/extracted/DerivedGeneralCategory.txt)
+and the [Unicode license](https://www.unicode.org/license.txt). From the
+repository root run `jihoop scripts/marks.jhp DerivedGeneralCategory.txt license.txt --check`.
+Omit `--check` to regenerate `src/mark_data.jhp`.
 
 Licensed under [Apache-2.0](LICENSE).

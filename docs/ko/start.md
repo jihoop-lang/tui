@@ -14,7 +14,7 @@ jihoop tool run tui
 
 소스를 직접 지정하려면 `jihoop install https://github.com/jihoop-lang/tui.git --branch main`을 사용하세요.
 
-Tab이나 방향키로 색을 바꿔 보세요. 터미널을 24열 13행으로 줄이면 레이블이 짧아집니다. q를 눌러 셸로 돌아가세요.
+Tab이나 방향키로 색을 바꿔 보세요. 색상 칸을 클릭하거나 드래그하고 마우스 휠로도 색을 바꿀 수 있습니다. 터미널을 24열 13행으로 줄이면 레이블이 짧아집니다. q를 눌러 셸로 돌아가세요.
 
 ![jterm에서 실행한 74열 팔레트](@/gallery.png)
 

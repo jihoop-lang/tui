@@ -1,3 +1,5 @@
+include "mark_data.jhp"
+
 // Byte offsets are always relative to the start of the supplied slice.
 // Invalid encodings consume one byte. A terminal must never see the
 // original bytes of an invalid sequence or of an embedded control.
@@ -47,12 +49,52 @@ fn bmp_modifier_base(cp: i64) -> bool {
 
 fn tag(cp: i64) -> bool { cp >= 0xe0020 && cp <= 0xe007f }
 
+fn hex_digit(c: u8) -> i64 {
+    if c <= '9' { c as i64 - 48 } else { c as i64 - 55 }
+}
+
+// Unicode Mn and Me. Only the supplementary variation selectors lie
+// beyond the first two planes. Both tables have 64 hex digits per line.
+fn combining(cp: i64) -> bool {
+    if cp < 0x300 { return false }
+    if cp >= 0x20000 { return cp >= 0xe0100 && cp <= 0xe01ef }
+    let page = cp >> 8
+    let p = page * 2 + page / 32
+    let pages = mark_pages()
+    let row = hex_digit(pages[p]) * 16 + hex_digit(pages[p + 1])
+    if row == 0 { return false }
+    let bits = hex_digit(mark_bits()[(row - 1) * 65 + ((cp >> 2) & 63)])
+    (bits & (1 << (cp & 3))) != 0
+}
+
 fn mark(cp: i64) -> bool {
-    (cp >= 0x300 && cp <= 0x36f) || (cp >= 0x1160 && cp <= 0x11ff) ||
-    (cp >= 0x1ab0 && cp <= 0x1aff) || (cp >= 0x1dc0 && cp <= 0x1dff) ||
-    (cp >= 0x20d0 && cp <= 0x20ff) || (cp >= 0xfe00 && cp <= 0xfe0f) ||
-    (cp >= 0xfe20 && cp <= 0xfe2f) || skin_tone(cp) ||
-    (cp >= 0xe0100 && cp <= 0xe01ef)
+    // The two spacing Hangul tone marks also attach to a syllable.
+    (cp >= 0x302e && cp <= 0x302f) || skin_tone(cp) || combining(cp)
+}
+
+// Unicode 15.1 Hangul_Syllable_Type, including Jamo Extended-A and -B.
+fn leading(cp: i64) -> bool {
+    (cp >= 0x1100 && cp <= 0x115f) || (cp >= 0xa960 && cp <= 0xa97c)
+}
+
+fn vowel(cp: i64) -> bool {
+    (cp >= 0x1160 && cp <= 0x11a7) || (cp >= 0xd7b0 && cp <= 0xd7c6)
+}
+
+fn trailing(cp: i64) -> bool {
+    (cp >= 0x11a8 && cp <= 0x11ff) || (cp >= 0xd7cb && cp <= 0xd7fb)
+}
+
+fn syllable(cp: i64) -> bool { cp >= 0xac00 && cp <= 0xd7a3 }
+
+// UAX #29, GB6–GB8. In each group of 28 precomposed syllables only
+// the first has no final consonant, so it can take another vowel.
+fn hangul_pair(left: i64, right: i64) -> bool {
+    if left < 0x1100 || right < 0x1100 { return false }
+    if leading(left) { return leading(right) || vowel(right) || syllable(right) }
+    if syllable(left) { return trailing(right) || (vowel(right) && (left - 0xac00) % 28 == 0) }
+    if vowel(left) { return vowel(right) || trailing(right) }
+    trailing(left) && trailing(right)
 }
 
 fn regional(cp: i64) -> bool { cp >= 0x1f1e6 && cp <= 0x1f1ff }
@@ -92,8 +134,8 @@ fn emoji_component(cp: i64) -> bool {
 
 fn wide(cp: i64) -> bool {
     if cp < 0x1100 { return false }
-    cp <= 0x115f || cp == 0x2329 || cp == 0x232a ||
-    (cp >= 0x2e80 && cp <= 0xa4cf) || (cp >= 0xac00 && cp <= 0xd7a3) ||
+    leading(cp) || cp == 0x2329 || cp == 0x232a ||
+    (cp >= 0x2e80 && cp <= 0xa4cf) || syllable(cp) ||
     (cp >= 0xf900 && cp <= 0xfaff) || (cp >= 0xfe10 && cp <= 0xfe19) ||
     (cp >= 0xfe30 && cp <= 0xfe6f) || (cp >= 0xff01 && cp <= 0xff60) ||
     (cp >= 0xffe0 && cp <= 0xffe6) || (cp >= 0x1f300 && cp <= 0x1faff) ||
@@ -125,13 +167,18 @@ fn scan(s: *u8, n: i64, streaming: bool) -> Glyph {
     g.bytes = scalar_bytes(cp)
     g.cells = 1
     if !printable(cp) || mark(cp) || tag(cp) || cp == 0x200d { return g }
-    g.safe = true
+    // Keep orphan vowel/final runs editable as a unit. They need a
+    // placeholder so a terminal cannot combine them with an earlier cell.
+    g.safe = !vowel(cp) && !trailing(cp)
     if wide(cp) { g.cells = 2 }
     var pair = regional(cp)
+    var last = cp
     while g.bytes < n {
         if s[g.bytes] < 128 { break }
         let part = scalar(s + g.bytes, n - g.bytes)
-        if part == 0x200d && emoji_component(cp) {
+        if hangul_pair(last, part) {
+            g.bytes += 3
+        } else if part == 0x200d && emoji_component(cp) {
             if g.bytes + 3 == n {
                 if streaming { g.bytes += 3 }
                 break
@@ -151,30 +198,78 @@ fn scan(s: *u8, n: i64, streaming: bool) -> Glyph {
             g.bytes += 4
             break
         } else if mark(part) {
-            if part == 0xfe0f || (skin_tone(part) && bmp_modifier_base(cp)) { g.cells = 2 }
+            if g.safe && (part == 0xfe0f || (skin_tone(part) && bmp_modifier_base(cp))) { g.cells = 2 }
             g.bytes += scalar_bytes(part)
         } else { break }
+        last = part
     }
     g
 }
 
+struct ScalarAt { start: i64, value: i64 }
+
+// Decode the scalar containing this byte. An isolated continuation
+// byte can follow a valid scalar without belonging to it.
+fn scalar_at(s: *u8, n: i64, offset: i64) -> ScalarAt {
+    var p = offset
+    while p > 0 && offset - p < 3 && (s[p] & 0xc0) == 0x80 { p -= 1 }
+    let cp = scalar(s + p, n - p)
+    if cp < 0 || scalar_bytes(cp) <= offset - p { return ScalarAt { start: offset, value: -1 } }
+    ScalarAt { start: p, value: cp }
+}
+
+// Walk back to a scalar that cannot continue an earlier glyph. Only this
+// suffix needs a forward scan to resolve flags, jamo and joined emoji.
+fn suffix_start(s: *u8, last: ScalarAt) -> i64 {
+    var part = last
+    while part.start > 0 && part.value >= 128 {
+        let p = part.start
+        let cp = part.value
+        if !mark(cp) && !regional(cp) && !tag(cp) && cp != 0x200d {
+            // Both Hangul and the joiner occupy exactly three bytes.
+            if p < 3 { break }
+            let left = scalar(s + p - 3, 3)
+            if left != 0x200d && !hangul_pair(left, cp) { break }
+        }
+        if s[p - 1] < 128 { return p - 1 }
+        part = scalar_at(s, p, p - 1)
+    }
+    part.start
+}
+
+// A malformed byte stands on its own, just as it does in glyph().
+fn boundary(s: *u8, n: i64, offset: i64, after: bool) -> i64 {
+    if offset <= 0 || n <= 0 { return 0 }
+    if offset >= n { return n }
+    if s[offset] < 128 { return offset }
+    // Include the entire scalar under the offset. A joiner can look
+    // isolated in a prefix and become part of a glyph in the full text.
+    let last = scalar_at(s, n, offset)
+    var p = suffix_start(s, last)
+    if !after && p == last.start { return p }
+    while p < offset {
+        let next = p + glyph(s + p, n - p).bytes
+        if !after && next > offset { return p }
+        p = next
+    }
+    p
+}
+
+// Keep a glyph boundary or move to the start of the containing glyph.
+pub fn boundary_at_or_before(s: *u8, n: i64, offset: i64) -> i64 {
+    boundary(s, n, offset, false)
+}
+
+// Keep a glyph boundary or move to the end of the containing glyph.
+pub fn boundary_at_or_after(s: *u8, n: i64, offset: i64) -> i64 {
+    boundary(s, n, offset, true)
+}
+
+// Move one glyph left from the end of a prefix.
 pub fn previous(s: *u8, end: i64) -> i64 {
     if end < 2 { return 0 }
     if s[end - 1] < 128 { return end - 1 }
-    var p = end - 1
-    while p > 0 && (s[p] & 0xc0) == 0x80 { p -= 1 }
-    let cp = scalar(s + p, end - p)
-    if cp < 0 || p + scalar_bytes(cp) != end { return end - 1 }
-    if !mark(cp) && !regional(cp) && !tag(cp) &&
-        (p < 3 || scalar(s + p - 3, 3) != 0x200d) { return p }
-    // Use the forward boundary rule for sequences with ambiguous starts.
-    while p > 0 && s[p - 1] != 10 { p -= 1 }
-    while p < end {
-        let next = p + glyph(s + p, end - p).bytes
-        if next >= end { return p }
-        p = next
-    }
-    0
+    boundary_at_or_before(s, end, end - 1)
 }
 
 pub fn width(s: *u8, n: i64) -> i64 {
