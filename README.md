@@ -1,4 +1,4 @@
-# tui 0.3.0
+# tui 0.4.0
 
 [Manual](https://jihoop-lang.github.io/tui/) · [The Jihoop Project](https://jihoop-lang.github.io/) · [Contributing](https://github.com/jihoop-lang/.github/blob/main/CONTRIBUTING.md)
 

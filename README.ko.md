@@ -1,4 +1,4 @@
-# tui 0.3.0
+# tui 0.4.0
 
 [사용 설명서](https://jihoop-lang.github.io/tui/ko/) · [Jihoop 프로젝트](https://jihoop-lang.github.io/ko/) · [기여 안내](https://github.com/jihoop-lang/.github/blob/main/CONTRIBUTING.ko.md)
 
