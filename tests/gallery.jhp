@@ -1,0 +1,101 @@
+import "../examples/glyphs.jhp" as lab
+import "../examples/glyph-view.jhp" as view
+import "../mod.jhp" as ui
+import std.string { view as bytes }
+import std.testing { expect, expect_equal }
+import std.text { contains }
+
+fn press(m: *lab.Lab, code: i64) -> bool {
+    var key = zeroed(ui.Key)
+    key.code = code
+    lab.key(m, &key, 8)
+}
+
+fn input(m: *lab.Lab, code: i64, text: *u8, n: i64) {
+    var key = zeroed(ui.Key)
+    key.code = code
+    key.text = text
+    key.bytes = n
+    expect(lab.key(m, &key, 8))
+}
+
+fn current(m: *lab.Lab) -> str {
+    let n = lab.size(m)
+    let data = lab.line(m)
+    if data == null || n < 0 || n > lab.LIMIT { return "" }
+    str(slice_from(data, n))
+}
+
+// Inspect a decomposed syllable and page across all bytes of joined emoji.
+pub fn test_inspect() {
+    var m = zeroed(lab.Lab)
+    expect(press(&m, ui.RIGHT))
+    expect_equal(m.at, 3)
+    expect(press(&m, ui.TAB) && press(&m, ui.RIGHT))
+    expect_equal(m.at, 9)
+    expect(press(&m, ui.LEFT))
+    expect_equal(m.at, 0)
+    expect(press(&m, ui.TAB))
+    expect(press(&m, ui.PAGE_DOWN) && press(&m, ui.PAGE_DOWN))
+    expect_equal(m.first, 8)
+    expect(press(&m, ui.RIGHT))
+    expect_equal(m.first, 0)
+    expect_equal(m.at, 13)
+    expect(press(&m, 'l' as i64) && m.korean)
+    expect(!press(&m, ui.ESCAPE))
+}
+
+// Delete and insert in the middle without splitting combining or wide text.
+pub fn test_edit() {
+    var m = zeroed(lab.Lab)
+    expect(press(&m, ui.ENTER) && m.editing)
+    input(&m, 65, "A", 1)
+    input(&m, 0xd55c, "한", 3)
+    input(&m, 101, "e", 1)
+    input(&m, 0x301, "́", 2)
+    expect_equal(m.at, 7)
+    expect(press(&m, ui.LEFT) && m.at == 4)
+    expect(press(&m, ui.BACKSPACE) && m.at == 1)
+    input(&m, 113, "q", 1)
+    expect_equal(current(&m), "Aqé")
+    expect(press(&m, ui.DELETE))
+    expect_equal(lab.size(&m), 2)
+    expect(press(&m, ui.ESCAPE) && !m.editing)
+    expect_equal(m.at, 1)
+    expect(!press(&m, 113))
+}
+
+// Splice a fragmented paste once. An oversized paste preserves input.
+pub fn test_paste() {
+    var m = zeroed(lab.Lab)
+    expect(press(&m, ui.ENTER) && press(&m, ui.PASTE_BEGIN))
+    input(&m, ui.PASTE, "\xed", 1)
+    input(&m, ui.PASTE, "\x95\x9c", 2)
+    expect_equal(lab.size(&m), 0)
+    expect(press(&m, ui.PASTE_END))
+    expect_equal(m.at, 3)
+    expect_equal(current(&m), "한")
+    var large = zeroed([lab.LIMIT]u8)
+    expect(press(&m, ui.PASTE_BEGIN))
+    input(&m, ui.PASTE, &large[0], large.len)
+    expect(press(&m, ui.PASTE_END))
+    expect(m.full && m.at == 3 && lab.size(&m) == 3)
+}
+
+// The example renders without a terminal or SDK. A repeated frame is empty.
+pub fn test_layout() {
+    var m = zeroed(lab.Lab)
+    var d = zeroed(ui.Screen)
+    ui.init(&d)
+    defer ui.destroy(&d)
+    for cols in [44, 80, 128] {
+        view.draw(ui.begin(&d, 24, cols), &m)
+        let text = str(bytes(ui.encode(&d)))
+        expect(contains(text, "U+D55C") && contains(text, "UTF-8"))
+        view.draw(ui.begin(&d, 24, cols), &m)
+        expect_equal(ui.encode(&d).len, 0)
+    }
+    expect(press(&m, 'l' as i64))
+    view.draw(ui.begin(&d, 20, 80), &m)
+    expect(contains(str(bytes(ui.encode(&d))), "글자 탐색기"))
+}

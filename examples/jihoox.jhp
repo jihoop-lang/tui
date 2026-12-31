@@ -1,0 +1,36 @@
+// Interactive UTF-8 inspection on the Jihoox console and serial terminal.
+import "../jihoox.jhp" as ui
+import "glyphs.jhp" as glyphs
+import "glyph-view.jhp" as view
+
+fn show(t: *ui.Session, korean: bool) -> i64 {
+    var m = zeroed(glyphs.Lab)
+    m.korean = korean
+    var screen = zeroed(ui.Screen)
+    ui.init(&screen)
+    defer ui.destroy(&screen)
+    ui.title(t, "Glyph Lab", "Jihoox / TUI")
+    var key = zeroed(ui.Key)
+    while true {
+        let frame = ui.begin(&screen, t.rows, t.cols)
+        if frame == null { return 2 }
+        view.draw(frame, &m)
+        if !ui.present(t, &screen) { return 3 }
+        let status = ui.read_key(t, -1, &key)
+        if status < 0 { return 4 }
+        if status == 1 && !glyphs.key(&m, &key, view.slots(t.cols)) { return 0 }
+    }
+    0
+}
+
+pub fn run(args: []str) -> i64 {
+    let korean = args.len == 1 && args[0] == "--ko"
+    if args.len != 0 && !korean { println("Usage: gallery [--ko]"); return 2 }
+    var t = zeroed(ui.Session)
+    if !ui.open(&t) { println("Gallery needs a foreground console and clock."); return 1 }
+    let status = show(&t, korean)
+    if !ui.close(&t) { return 5 }
+    status
+}
+
+fn main(args: []str) -> i64 { run(args) }

@@ -1,4 +1,4 @@
-import std.build { Context, project, program }
+import std.build { Context, project, program, mkdir, jihoop }
 
 // Build the gallery for the selected target.
 pub fn build(ctx: *Context) { project(ctx) }
@@ -6,4 +6,11 @@ pub fn build(ctx: *Context) { project(ctx) }
 // Filter a complete label with checked UTF-8 traversal.
 pub fn checked_label(ctx: *Context) {
     program(ctx, "examples/label.jihoop", "out/checked-label");
+}
+
+// Build the foreground Jihoox gallery against the selected text SDK.
+pub fn gallery(ctx: *Context) {
+    mkdir(ctx, "out")
+    jihoop(ctx, ["build", "--offline", ctx.opt, "--target", "jihoox", "--static-safety",
+        "--services", "console,clock", "examples/jihoox.jhp", "-o", "out/gallery"])
 }

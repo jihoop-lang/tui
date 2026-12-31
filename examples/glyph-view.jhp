@@ -1,0 +1,172 @@
+import "../src/cells.jhp" as ui
+import "glyphs.jhp" as lab
+import std.arena { alloc_slice }
+import std.string { to_c }
+
+struct Panel {
+    f: *ui.Frame, m: *lab.Lab, x: i64, y: i64, width: i64
+    text: i64, quiet: i64, active: i64, green: i64, blue: i64, violet: i64
+}
+
+pub fn slots(cols: i64) -> i64 {
+    if cols < 44 { return 0 }
+    ((if cols < 80 { cols } else { 80 }) - 6) / 9
+}
+
+fn word(p: *Panel, en: str, ko: str) -> str {
+    if p.m.korean { ko } else { en }
+}
+
+fn label(p: *Panel, col: i64, row: i64, width: i64, align: i64, style: i64, value: str) {
+    ui.label(p.f, p.x + col, p.y + row, width, to_c(p.f.mem, value), align, style);
+}
+
+fn digit(n: i64) -> u8 {
+    let digits: str = "0123456789ABCDEF"
+    digits[n & 15]
+}
+
+fn scalar(p: *Panel, code: i64) -> str {
+    if code < 0 { return "-" }
+    let n = if code <= 0xffff { 4 } else if code <= 0xfffff { 5 } else { 6 }
+    let buf = alloc_slice(u8, p.f.mem, n + 2)
+    if buf.len < 6 { return "-" }
+    buf[0] = 'U'
+    buf[1] = '+'
+    for i in 2..buf.len { buf[i] = digit(code >> (4 * (buf.len - 1 - i))) }
+    str(buf)
+}
+
+fn page(p: *Panel, i: i64) -> str {
+    if i == 0 { return word(p, "1 Hangul", "1 한글") }
+    if i == 1 { return word(p, "2 Jamo", "2 자모") }
+    if i == 2 { return word(p, "3 Emoji", "3 이모지") }
+    if p.m.editing { return word(p, "4 Editing", "4 입력 중") }
+    word(p, "4 Custom", "4 내 글")
+}
+
+fn header(p: *Panel) {
+    let name = word(p, "Glyph Lab", "글자 탐색기")
+    label(p, 0, 0, p.width - 14, ui.ALIGN_LEFT, p.green, format(p.f.mem, f"TUI  /  {name}"))
+    let language = if p.m.editing { word(p, "INSERT", "입력") } else { word(p, "L   한국어", "L   EN") }
+    label(p, p.width - 14, 0, 14, ui.ALIGN_RIGHT, p.quiet, language)
+    for i in 0..4 {
+        let x = i * p.width / 4
+        let w = (i + 1) * p.width / 4 - x
+        let style = if i == p.m.page { p.active } else { p.quiet }
+        if i == p.m.page { ui.fill(p.f, p.x + x, p.y + 2, w, 1, style) }
+        label(p, x, 2, w, ui.ALIGN_CENTER, style, page(p, i))
+    }
+}
+
+// Find the leftmost whole glyph which leaves the selection visible.
+fn preview(p: *Panel, bytes: *u8, n: i64, at: i64, g: ui.Glyph) {
+    let m = p.m
+    let x = p.x
+    let y = p.y + 5
+    let cells = ui.width(bytes, n)
+    let unit = word(p, "cells", "칸")
+    let total = format(p.f.mem, f"{n} B  /  {cells} {unit}")
+    label(p, 0, 4, p.width - 20, ui.ALIGN_LEFT, p.blue, word(p, "Sample", "예문"))
+    label(p, p.width - 20, 4, 20, ui.ALIGN_RIGHT, p.quiet, total)
+    if n == 0 {
+        if !m.editing { label(p, 0, 5, p.width, ui.ALIGN_LEFT, p.quiet, word(p, "Enter   Type a line", "Enter   직접 입력하기")) }
+        else { ui.cursor(p.f, x, y) }
+        return
+    }
+    var first = 0
+    var lead = ui.width(bytes, at)
+    while lead + 2 > p.width && first < at {
+        let skip = ui.glyph(bytes + first, at - first)
+        if skip.bytes <= 0 { break }
+        first += skip.bytes
+        lead -= skip.cells
+    }
+    ui.write(p.f, x, y, p.width, bytes + first, n - first, p.text)
+    if m.editing { ui.cursor(p.f, x + lead, y) }
+    else if g.bytes > 0 { ui.write(p.f, x + lead, y, g.cells, bytes + at, g.bytes, p.active) }
+}
+
+// Display the leading scalar, the byte offset, the width and the UTF-8
+// octets of one complete cluster. A long cluster may span many scalars.
+fn inspect(p: *Panel, bytes: *u8, at: i64, g: ui.Glyph) {
+    let a = p.f.mem
+    let slot = p.width / 3
+    label(p, 0, 7, slot, ui.ALIGN_LEFT, p.quiet, word(p, "First scalar", "첫 코드 값"))
+    label(p, slot, 7, slot, ui.ALIGN_LEFT, p.quiet, word(p, "Byte offset", "바이트 위치"))
+    label(p, slot * 2, 7, slot, ui.ALIGN_LEFT, p.quiet, word(p, "Cell width", "표시 폭"))
+    let cp = ui.scalar(bytes + at, g.bytes)
+    let code = if cp < 0 && g.bytes > 0 { word(p, "Invalid", "잘못된 값") } else { scalar(p, cp) }
+    let cells = g.cells
+    label(p, 0, 8, slot, ui.ALIGN_LEFT, p.violet, code)
+    label(p, slot, 8, slot, ui.ALIGN_LEFT, p.text, format(a, at))
+    label(p, slot * 2, 8, slot, ui.ALIGN_LEFT, p.text, format(a, cells))
+    let count = g.bytes
+    let capacity = slots(p.f.cols)
+    let first = if p.m.first >= 0 && p.m.first < count { p.m.first } else { 0 }
+    let visible = if count - first < capacity { count - first } else { capacity }
+    let start = first + 1
+    let end = first + visible
+    let summary = if count <= capacity { format(a, f"UTF-8    {count} B") }
+        else { format(a, f"UTF-8    {start}-{end} / {count} B") }
+    label(p, 0, 10, p.width - 16, ui.ALIGN_LEFT, p.blue, summary)
+    let help = if count > capacity { "PgUp / PgDn" } else { word(p, "Prefix bits", "접두 비트") }
+    label(p, p.width - 16, 10, 16, ui.ALIGN_RIGHT, p.violet, help)
+    var bits = zeroed([8]u8)
+    for i in 0..visible {
+        let value = bytes[at + first + i] as i64
+        let pair = [digit(value >> 4), digit(value)]
+        label(p, i * 9, 11, 8, ui.ALIGN_CENTER, p.green, str(pair[..]))
+        for bit in 0..8 { bits[bit] = if value & (128 >> bit) != 0 { '1' } else { '0' } }
+        let prefix = if value < 128 { 1 } else if value < 192 { 2 } else if value < 224 { 3 }
+            else if value < 240 { 4 } else { 5 }
+        if prefix < 1 || prefix >= bits.len { return }
+        label(p, i * 9, 12, prefix, ui.ALIGN_LEFT, p.violet, str(bits[..prefix]))
+        label(p, i * 9 + prefix, 12, 8 - prefix, ui.ALIGN_LEFT, p.text, str(bits[prefix..]))
+    }
+}
+
+fn hint(p: *Panel) {
+    let wide = p.width >= 52
+    if p.m.editing {
+        let edit = if wide { word(p, "Left / Right   Move     Ctrl+U   Clear     Esc   Done",
+            "좌우   이동     Ctrl+U   지우기     Esc   완료") }
+            else { word(p, "Ctrl+U  Clear    Esc  Done", "Ctrl+U  지우기   Esc  완료") }
+        let limit = if p.m.full { word(p, "Line full. Limit is 256 bytes.", "입력 한도는 256바이트입니다.") }
+            else { word(p, "Type to insert. Backspace removes a whole glyph.", "글자를 입력하세요. Backspace로 한 글자씩 지웁니다.") }
+        label(p, 0, 14, p.width, ui.ALIGN_LEFT, if p.m.full { p.violet } else { p.quiet }, limit)
+        label(p, 0, 15, p.width, ui.ALIGN_LEFT, p.text, edit)
+    } else {
+        let move = if wide { word(p, "Left / Right   Inspect     Tab   Next sample", "좌우   글자 이동     Tab   다음 예문") }
+            else { word(p, "< >   Move     Tab   Next", "좌우   이동     Tab   다음") }
+        label(p, 0, 14, p.width, ui.ALIGN_LEFT, p.quiet, move)
+        label(p, 0, 15, p.width - 10, ui.ALIGN_LEFT, p.text, word(p, "Enter   Edit your own line", "Enter   직접 입력하기"))
+        label(p, p.width - 10, 15, 10, ui.ALIGN_RIGHT, p.text, word(p, "Q   Quit", "Q   닫기"))
+    }
+}
+
+pub fn draw(f: *ui.Frame, m: *lab.Lab) {
+    let paper = 0x0a121f
+    let w = if f.cols < 80 { f.cols } else { 80 }
+    let x = (f.cols - w) / 2
+    let y = (f.rows - 20) / 2
+    var p = Panel { f, m, x: x + 3, y: y + 2, width: w - 6,
+        text: ui.style(0xd8e6f2, paper, 0), quiet: ui.style(0x9fb6ca, paper, 0),
+        active: ui.style(paper, 0x58e4c4, ui.BOLD), green: ui.style(0x58e4c4, paper, ui.BOLD),
+        blue: ui.style(0x80baff, paper, ui.BOLD), violet: ui.style(0xc3a3ff, paper, ui.BOLD) }
+    if f.cols < 44 || f.rows < 20 {
+        let notice = word(&p, "Glyph Lab    44 x 20 required    Q  Quit", "글자 탐색기    44 x 20 필요    Q  닫기")
+        ui.label(f, 0, 0, f.cols, to_c(f.mem, notice), ui.ALIGN_LEFT, p.text)
+        return
+    }
+    ui.box(f, x, y, w, 20, ui.style(0x738ba4, paper, 0))
+    header(&p)
+    let bytes = lab.line(m)
+    let n = lab.size(m)
+    let at = m.at
+    if at < 0 || at > n { return }
+    let g = ui.glyph(bytes + at, n - at)
+    preview(&p, bytes, n, at, g)
+    inspect(&p, bytes, at, g)
+    hint(&p)
+}

@@ -5,3 +5,4 @@ pub import "hosts.jhp" as hosts
 pub import "pipes.jhp" as pipes
 pub import "terminal.jhp" as terminal
 pub import "console.jhp" as console
+pub import "gallery.jhp" as gallery
