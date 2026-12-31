@@ -41,6 +41,25 @@ Select a color with **←** and **→** or **Shift+Tab** and **Tab**. You can
 also click or drag across the colors and use the wheel. Resize the terminal
 down to 24 × 13 to see labels shorten. Quit with **q**.
 
+## Glyph Lab on Jihoox
+
+[Glyph Lab](examples/jihoox.jhp) shows UTF-8 bytes and bits for Hangul
+syllables, jamo, combining marks, emoji or your own input. The
+[Jihoox console guide](docs/jihoox.md) explains how to send the same
+frame to the physical screen and a serial terminal.
+
+```sh
+jihoop test --offline console gallery hosts/jihoox
+jihoop -C ../jihoox build sdk --offline
+JIHOOP_LIB="$PWD/../jihoox/out/sdk/lib" jihoop build gallery --offline -O3
+```
+
+Include `out/gallery` as `/bin/gallery` in the guest image. Run
+`:run /bin/gallery`. Press Tab to switch samples, Left or Right to
+inspect a glyph and Enter to edit. Escape returns to inspection. Q quits.
+`tui.jihoox` needs only the console and clock services. The regular
+`import tui` text functions still work without a target SDK.
+
 ## Test the library
 
 Use `jihoop test --list` to browse the [groups](tests/main.jhp) and

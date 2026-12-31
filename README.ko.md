@@ -39,6 +39,25 @@ out/tui
 색상 칸을 클릭하거나 드래그하고 마우스 휠로도 색을 바꿀 수 있습니다.
 터미널을 24 × 13까지 줄이면 긴 이름이 자동으로 줄어듭니다.
 
+## Jihoox 글자 탐색기
+
+[글자 탐색기](examples/jihoox.jhp)는 한글 음절과 자모, 결합 문자,
+이모지를 UTF-8 바이트와 비트 단위로 보여 줍니다. 직접 입력한 줄도
+살펴볼 수 있습니다. [Jihoox 콘솔 가이드](docs/ko/jihoox.md)에서
+실제 화면과 직렬 터미널에 같은 프레임을 그리는 방법을 확인하세요.
+
+```sh
+jihoop test --offline console gallery hosts/jihoox
+jihoop -C ../jihoox build sdk --offline
+JIHOOP_LIB="$PWD/../jihoox/out/sdk/lib" jihoop build gallery --offline -O3
+```
+
+게스트 이미지에 `out/gallery`를 `/bin/gallery`로 넣고
+`:run /bin/gallery -- --ko`를 실행하세요. Tab으로 예문을 바꾸고
+방향키로 글자를 고릅니다. Enter로 입력을 시작하고 Esc로 검사 화면에
+돌아갑니다. Q로 닫습니다. `tui.jihoox`에는 콘솔과 시계 서비스만
+필요합니다. 기존 `import tui`로 쓰는 글자 함수에는 SDK가 필요 없습니다.
+
 ## 라이브러리 검사하기
 
 `jihoop test --list`로 [검사 목록](tests/main.jhp)을 살피고
