@@ -1,0 +1,88 @@
+// Foreground Jihoox text sessions. The kernel owns the screen font and
+// transcript. Output on COM1 uses the original true-color VT diff.
+pub import "src/cells.jhp" *
+pub import "src/session.jhp" { millis }
+import "src/session.jhp" as keys
+import "src/screen.jhp" as frames
+import "src/console.jhp" as fields
+import jihoox.screen as native
+import std.arena { alloc_one }
+import std.string { view }
+
+pub struct Session {
+    cols: i64, rows: i64
+    private input: keys.Session, display: *native.Console
+}
+
+// A bounded escape delay and caller deadlines require the clock service.
+pub fn open(t: *Session) -> bool {
+    if t == null || t.display != null || millis() < 0 || !keys.start_input(&t.input) { return false }
+    let display = alloc_one(native.Console, t.input.mem)
+    if !native.open(display) {
+        keys.stop_input(&t.input);
+        return false
+    }
+    t.display = display
+    if native.height(display) > 0 {
+        t.cols = native.width(display)
+        t.rows = native.height(display)
+    } else {
+        t.cols = t.input.cols
+        t.rows = t.input.rows
+    }
+    native.serial_write(display, "\x1b[?7l\x1b[?25l\x1b[?2004h")
+    true
+}
+
+pub fn close(t: *Session) -> bool {
+    if t == null || t.display == null { return true }
+    native.serial_write(t.display, "\x1b[0m\x1b[?2004l\x1b[?7h\x1b[?25h")
+    native.close(t.display)
+    t.display = null
+    t.cols = 0
+    t.rows = 0
+    keys.stop_input(&t.input)
+}
+
+pub fn title(t: *Session, name: str, status: str) {
+    if t != null && t.display != null { native.title(t.display, name, status) }
+}
+
+pub fn read_event(t: *Session, wait: i64, wake_fd: i64, k: *Key) -> i64 {
+    if t == null || t.display == null || k == null { return -22 }
+    keys.read_event(&t.input, wait, wake_fd, k)
+}
+
+pub fn read_key(t: *Session, wait: i64, k: *Key) -> i64 {
+    read_event(t, wait, -1, k)
+}
+
+fn field(c: *native.Console, row: i64, col: i64, text: str, colors: []u8) {
+    native.colored_field(c, row, col, colors.len, text, native.PLAIN, colors)
+}
+
+// Frame dimensions match the Console. One pass emits native field runs.
+// If COM1 is active, the same frame also feeds the existing VT encoder.
+pub fn present(t: *Session, d: *Screen) -> bool {
+    if t == null || t.display == null || d == null || d.back == null { return false }
+    let f = d.back
+    let c = t.display
+    if f.cols != t.cols || f.rows != t.rows { return false }
+    if native.height(c) > 0 {
+        let palette = [native.PLAIN, native.OKAY, native.RUN, native.ERROR,
+            native.MUTED, native.VALUE, native.GHOST, native.MATCH]
+        let count = fields.paint(d, palette, fn(row, col, text, colors) => field(c, row, col, text, colors))
+        if count < 0 { invalidate(d); return false }
+        let prev = d.front
+        if count > 0 || prev == null || f.show_cursor != prev.show_cursor ||
+            (f.show_cursor && (f.cursor_x != prev.cursor_x || f.cursor_y != prev.cursor_y)) {
+            if f.show_cursor { native.caret(c, f.cursor_x, f.cursor_y) }
+            else { native.hide(c) }
+        }
+    }
+    if native.serial_active(c) {
+        let encoded = encode(d)
+        if encoded.len > 0 { native.serial_write(c, str(view(encoded))) }
+    } else { frames.finish(d) }
+    true
+}
