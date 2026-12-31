@@ -105,6 +105,37 @@ out/tui
 10을 돌려줍니다. [글자 단위로 이동하기](docs/ko/text.md)에서 범위를
 지정하거나 잘못된 바이트를 처리하는 방법을 확인하세요.
 
+## 검사된 Jihoop 코드로 레이블 준비하기
+
+Jihoop 0.30.0 이상에서 [labelText](label.jihoop)는 완성된 바이트 문자열을
+받아 `Option(String)`을 반환합니다. 필요한 효과는 `Alloc`과 `State`입니다.
+잘못된 바이트, C0·C1 제어 문자, DEL, 텍스트 방향을 바꾸거나 격리하는
+제어 문자를 각각 `?`로 바꿉니다. 원래 입력에 있던 U+FFFD는 유지합니다.
+바꾼 문자가 이미 읽은 범위에 들어가므로 쓰기 가능한 입력 복사본 하나로
+처리합니다. 필터링 후 커서 이동과 잘라내기에는 기존 글자 함수를 사용하세요.
+
+[예제](examples/label.jihoop)는 16MiB 이하의 일반 파일을 읽어 마지막에
+줄바꿈을 덧붙이지 않고 결과를 출력합니다. 터미널 세션을 열지 않습니다.
+붙여넣기 이벤트 중간에 UTF-8 문자가 끊길 수 있으므로 모든 조각을 합친 뒤
+`labelText`에 넘기세요.
+
+```sh
+jihoop build checked_label --offline -O3
+printf '안녕\tGori\n' > out/input.txt
+out/checked-label out/input.txt
+jihoop test --offline -O3 checked
+```
+
+예제는 `안녕?Gori?`를 출력합니다. 선택 테스트는 [네이티브 스칼라 함수](src/unicode.jhp)와
+결과를 비교합니다. 선택된 스칼라가 출력 가능하고 다시 필터링해도 바뀌지
+않는다는 두 명제의 증명은 다음 명령으로 검사합니다.
+
+```sh
+jihoop check --offline --cubical-proof out/label.jcube label.jihoop
+jihoop check --offline --cubical-goals out/label.jgoals label.jihoop
+jproof out/label.jcube out/label.jgoals
+```
+
 ## 정해진 폭에 글자 맞추기
 
 `ui.label(frame, x, y, width, text, alignment, style)`은 화면에 보이는 구간에

@@ -1,0 +1,63 @@
+import "../src/unicode.jhp" as unicode
+import std.arena as mem
+import std.build { Context, program }
+import std.slice { clone }
+import std.string { view }
+import std.task { replace_file }
+import std.testing { expect_command, exact, expect_image }
+
+fn example(ctx: *Context) -> str {
+    program(ctx, "examples/label.jihoop", format(ctx.mem, f"{ctx.tmp}/label"))
+}
+
+fn compare(ctx: *Context, command: str, input: str) {
+    let data = clone(u8, ctx.mem, input)
+    let result = mem.buffer(ctx.mem)
+    var i = 0
+    while i < data.len {
+        let cp = unicode.scalar(data.data + i, data.len - i)
+        let width = unicode.scalar_bytes(cp)
+        if unicode.printable(cp) { mem.append(result, data.data + i, width) }
+        else { mem.push(result, '?') }
+        i += width
+    }
+    let file = format(ctx.mem, f"{ctx.tmp}/label text")
+    replace_file(ctx, file, input)
+    expect_command(ctx, [command, file], 0, exact(str(view(result))), exact(""))
+}
+
+// Match the native scalar policy and preserve the bytes of complete glyphs.
+pub fn test_labels(ctx: *Context) {
+    let command = example(ctx)
+    compare(ctx, command, "")
+    compare(ctx, command, "A한B é 👩🏽‍🔬 ☀️ 한글")
+    compare(ctx, command, "a\0\x1b[1m\n\r\t\x7f\xc2\x80\xc2\x9f\xc2\xa0b")
+    compare(ctx, command, "a\xe2\x80\xaaB\xe2\x80\xaeC\xe2\x81\xa6D\xe2\x81\xa9e")
+    compare(ctx, command, "�\xed\xa0\x80\xf4\x90\x80\x80\xc0\x80£")
+    let file = format(ctx.mem, f"{ctx.tmp}/exact")
+    replace_file(ctx, file, "a\0\xff한\r�")
+    expect_command(ctx, [command, file], 0, exact("a??한?�"), exact(""))
+    expect_command(ctx, [command], 1, exact(""), exact("usage: checked-label FILE\n"))
+    let missing = format(ctx.mem, f"{ctx.tmp}/missing")
+    expect_command(ctx, [command, missing], 2, exact(""), exact("Cannot read the label file.\n"))
+}
+
+// Resume at the next byte after a truncated scalar or a malformed lead.
+pub fn test_boundaries(ctx: *Context) {
+    let command = example(ctx)
+    let sample: str = "₩한👩🏽‍🔬"
+    for i in 0..sample.len + 1 { compare(ctx, command, str(sample[..i])) }
+    var bytes = zeroed([256]u8)
+    for i in 0..256 { bytes[i] = i as u8 }
+    compare(ctx, command, str(bytes[..]))
+}
+
+// The filter needs neither a terminal session nor platform-specific APIs.
+pub fn test_targets(ctx: *Context) {
+    var cross = *ctx
+    for target in ["x86_64-linux", "aarch64-linux", "aarch64-macos", "x86_64-windows", "wasm32-wasi", "jihoox"] {
+        cross.target = str(target)
+        let stem = format(ctx.mem, f"{ctx.tmp}/label-{target}")
+        expect_image(program(&cross, "examples/label.jihoop", stem), cross.target)
+    }
+}

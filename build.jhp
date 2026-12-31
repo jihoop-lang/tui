@@ -1,4 +1,9 @@
-import std.build { Context, project }
+import std.build { Context, project, program }
 
 // Build the gallery for the selected target.
 pub fn build(ctx: *Context) { project(ctx) }
+
+// Filter a complete label with checked UTF-8 traversal.
+pub fn checked_label(ctx: *Context) {
+    program(ctx, "examples/label.jihoop", "out/checked-label");
+}

@@ -1,0 +1,2 @@
+// The checked example requires Jihoop 0.30.0 or later.
+pub import "checked.jhp" as checked

@@ -106,6 +106,39 @@ keep an existing boundary unchanged. In `A한B`, byte offset 4 is between
 two jamo of the same syllable. The two calls return 1 and 10. See
 [moving by glyph](docs/text.md) for examples with ranges and invalid bytes.
 
+## Prepare a label in checked Jihoop
+
+With Jihoop 0.30.0 or later, [labelText](label.jihoop) accepts a complete
+byte string and returns `Option(String)` with `Alloc` and `State` effects.
+It replaces each malformed byte, C0 or C1 control, DEL, directional
+embedding, override or isolate with `?`. A real U+FFFD is preserved.
+Each replacement fits in the consumed prefix, so the filter needs only
+one mutable copy of its input. Use the existing glyph functions for
+cursor motion and clipping after filtering.
+
+The [example](examples/label.jihoop) reads a regular file of up to 16 MiB
+and emits the result without a trailing newline. It opens no terminal
+session. Combine paste chunks before calling `labelText`, since a chunk
+can end inside a valid UTF-8 encoding.
+
+```sh
+jihoop build checked_label --offline -O3
+printf '안녕\tGori\n' > out/input.txt
+out/checked-label out/input.txt
+jihoop test --offline -O3 checked
+```
+
+The example prints `안녕?Gori?`. The optional tests compare the output
+with [the native scalar functions](src/unicode.jhp). Two checked
+properties show each selected scalar is printable and a second pass
+keeps it unchanged.
+
+```sh
+jihoop check --offline --cubical-proof out/label.jcube label.jihoop
+jihoop check --offline --cubical-goals out/label.jgoals label.jihoop
+jproof out/label.jcube out/label.jgoals
+```
+
 ## Fit a label to a column
 
 `ui.label(frame, x, y, width, text, alignment, style)` aligns text in
