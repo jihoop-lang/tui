@@ -17,8 +17,9 @@ JIHOOP_LIB="$PWD/../jihoox/out/sdk/lib" jihoop build gallery --offline -O3
 ```
 
 Jihoox 이미지에 `out/gallery`를 `/bin/gallery`로 넣으세요.
-`:run /bin/gallery -- --ko`로 한국어판을, `:run /bin/gallery`로 영어판을
-실행합니다. 화면은 최소 44열 20행이어야 합니다. 기본 빌드 대상은
+`jihoox>` 프롬프트에서 `jihoox.launch("/bin/gallery", ["--ko"])`를 입력하면
+한국어판이, `jihoox.run("/bin/gallery")`를 입력하면 영어판이 열립니다.
+화면은 최소 44열 20행이어야 합니다. 기본 빌드 대상은
 기존 데스크톱 팔레트 예제입니다.
 
 1. 첫 예문인 한글에서 ‘한’을 고르세요. 유니코드 스칼라 값은 U+D55C입니다.

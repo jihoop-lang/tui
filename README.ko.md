@@ -52,8 +52,8 @@ jihoop -C ../jihoox build sdk --offline
 JIHOOP_LIB="$PWD/../jihoox/out/sdk/lib" jihoop build gallery --offline -O3
 ```
 
-게스트 이미지에 `out/gallery`를 `/bin/gallery`로 넣고
-`:run /bin/gallery -- --ko`를 실행하세요. Tab으로 예문을 바꾸고
+게스트 이미지에 `out/gallery`를 `/bin/gallery`로 넣고 `jihoox>` 프롬프트에서
+`jihoox.launch("/bin/gallery", ["--ko"])`를 입력하세요. Tab으로 예문을 바꾸고
 방향키로 글자를 고릅니다. Enter로 입력을 시작하고 Esc로 검사 화면에
 돌아갑니다. Q로 닫습니다. `tui.jihoox`에는 콘솔과 시계 서비스만
 필요합니다. 기존 `import tui`로 쓰는 글자 함수에는 SDK가 필요 없습니다.

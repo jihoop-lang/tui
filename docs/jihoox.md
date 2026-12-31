@@ -17,8 +17,9 @@ jihoop -C ../jihoox build sdk --offline
 JIHOOP_LIB="$PWD/../jihoox/out/sdk/lib" jihoop build gallery --offline -O3
 ```
 
-Install `out/gallery` as `/bin/gallery` in the Jihoox image. Run
-`:run /bin/gallery` or `:run /bin/gallery -- --ko`. Use at least 44 columns
+Install `out/gallery` as `/bin/gallery` in the Jihoox image. At `jihoox>`,
+enter `jihoox.run("/bin/gallery")` for English or
+`jihoox.launch("/bin/gallery", ["--ko"])` for Korean. Use at least 44 columns
 and 20 rows. The desktop palette example remains the default build.
 
 1. Select the first syllable of 한글. Its scalar is U+D55C. It uses

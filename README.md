@@ -54,9 +54,10 @@ jihoop -C ../jihoox build sdk --offline
 JIHOOP_LIB="$PWD/../jihoox/out/sdk/lib" jihoop build gallery --offline -O3
 ```
 
-Include `out/gallery` as `/bin/gallery` in the guest image. Run
-`:run /bin/gallery`. Press Tab to switch samples, Left or Right to
-inspect a glyph and Enter to edit. Escape returns to inspection. Q quits.
+Include `out/gallery` as `/bin/gallery` in the guest image. Enter
+`jihoox.run("/bin/gallery")` at `jihoox>`. Press Tab to switch samples,
+Left or Right to inspect a glyph and Enter to edit. Escape returns to
+inspection. Q quits.
 `tui.jihoox` needs only the console and clock services. The regular
 `import tui` text functions still work without a target SDK.
 
