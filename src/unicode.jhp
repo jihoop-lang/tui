@@ -1,3 +1,4 @@
+import "../label.jihoop" as label
 include "mark_data.jhp"
 
 // Byte offsets are always relative to the start of the supplied slice.
@@ -37,8 +38,7 @@ pub fn scalar_bytes(cp: i64) -> i64 {
 }
 
 pub fn printable(cp: i64) -> bool {
-    cp >= 32 && (cp < 127 || cp >= 160) && !(cp >= 0x202a && cp <= 0x202e) &&
-        !(cp >= 0x2066 && cp <= 0x2069)
+    cp >= 0 && cp <= 0x10ffff && label.printable(cp as u32)
 }
 
 fn skin_tone(cp: i64) -> bool { cp >= 0x1f3fb && cp <= 0x1f3ff }

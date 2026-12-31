@@ -285,6 +285,14 @@ pub fn test_mark_labels() {
 // Keep combining marks, emoji sequences and flags intact.
 pub fn test_unicode() = unicode()
 
+// Scalar validation occurs before narrowing a signed systems value.
+pub fn test_printable() {
+    for cp in [-1, 0, 31, 127, 159, 0x202a, 0x202e, 0x2066, 0x2069, 0xd800, 0xdfff, 0x110000, 0x100000041] {
+        expect(!ui.printable(cp))
+    }
+    for cp in [32, 126, 160, 0xd55c, 0x1f680, 0x10ffff] { expect(ui.printable(cp)) }
+}
+
 // Every scalar in these clusters occupies three UTF-8 bytes.
 fn expect_wide_cluster(s: *u8) {
     let n = length(s)

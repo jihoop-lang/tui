@@ -9,7 +9,7 @@ jihoop으로 만든 터미널 UI 라이브러리입니다. 키 입력, 마우스
 
 ## 실행하기
 
-Git과 [Jihoop 0.26.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
+Git과 [Jihoop 0.30.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
 카탈로그에서 갤러리를 확인하고 라이선스와 함께 설치하세요.
 
 ```sh
@@ -107,7 +107,8 @@ out/tui
 
 ## 검사된 Jihoop 코드로 레이블 준비하기
 
-Jihoop 0.30.0 이상에서 [labelText](label.jihoop)는 완성된 바이트 문자열을
+[터미널 렌더러](src/unicode.jhp)는 [label.jihoop](label.jihoop)의 검사된
+`printable` 함수를 가져옵니다. 같은 모듈의 `labelText`는 완성된 바이트 문자열을
 받아 `Option(String)`을 반환합니다. 필요한 효과는 `Alloc`과 `State`입니다.
 잘못된 바이트, C0·C1 제어 문자, DEL, 텍스트 방향을 바꾸거나 격리하는
 제어 문자를 각각 `?`로 바꿉니다. 원래 입력에 있던 U+FFFD는 유지합니다.

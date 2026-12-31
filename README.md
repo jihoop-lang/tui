@@ -11,7 +11,7 @@ or third-party runtime dependency.
 
 ## Try the gallery
 
-Use Git and [Jihoop 0.26.0](https://jihoop-lang.github.io/jihoop/#install) or later.
+Use Git and [Jihoop 0.30.0](https://jihoop-lang.github.io/jihoop/#install) or later.
 Find the gallery in the catalog and install it with its license.
 
 ```sh
@@ -108,7 +108,9 @@ two jamo of the same syllable. The two calls return 1 and 10. See
 
 ## Prepare a label in checked Jihoop
 
-With Jihoop 0.30.0 or later, [labelText](label.jihoop) accepts a complete
+[The terminal renderer](src/unicode.jhp) imports the checked `printable`
+predicate from [label.jihoop](label.jihoop). The same module's
+`labelText` function accepts a complete
 byte string and returns `Option(String)` with `Alloc` and `State` effects.
 It replaces each malformed byte, C0 or C1 control, DEL, directional
 embedding, override or isolate with `?`. A real U+FFFD is preserved.
