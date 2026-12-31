@@ -2,4 +2,4 @@ pub import "src/input.jhp" *
 pub import "src/unicode.jhp" *
 pub import "src/format.jhp" { decimal }
 pub import "src/screen.jhp" *
-pub import "src/session.jhp" *
+pub import "src/session.jhp" { Session, millis, restore_signals, open, close, set_mouse, read_event, read_key }

@@ -1,0 +1,16 @@
+// Jihoox has native raw console input and descriptor polling. It does
+// not need a Unix signal mask or an auxiliary signal descriptor.
+import libjihoop.platform { poll_fd, poll_events, os_poll_fds, POLLIN }
+
+fn watch_signals(t: *Session) -> bool { true }
+fn restore_mask(t: *Session) -> i64 { 0 }
+fn stop_signals(t: *Session) -> i64 { 0 }
+
+fn wait_event(t: *Session, timeout: i64, wake_fd: i64) -> i64 {
+    if wake_fd < 0 { return tty.wait_input(0, timeout) }
+    var fds = [poll_fd(0, POLLIN), poll_fd(wake_fd, POLLIN)]
+    let status = os_poll_fds(&fds[0], 2, timeout)
+    if status <= 0 { return status }
+    if poll_events(fds[1]) != 0 { return WAKE }
+    1
+}

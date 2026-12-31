@@ -42,9 +42,9 @@ include "events.jhp"
 // A forked child inherits the blocked signals. Call this before exec.
 pub fn restore_signals(t: *Session) -> i64 { restore_mask(t) }
 
-// Start before spawning any worker threads. Only the UI thread reads
-// the terminal and owns the process's alternate screen.
-pub fn open(t: *Session) -> bool {
+// The VT and native screen backends share raw input and one decoder.
+// Acquire the output surface separately, after input is ready.
+pub fn start_input(t: *Session) -> bool {
     if t.mem != null || !measure(t) { return false }
     if !watch_signals(t) { return false }
     if tty.raw(0, &t.raw) != 0 {
@@ -53,6 +53,13 @@ pub fn open(t: *Session) -> bool {
     }
     t.mem = arena()
     t.stream = alloc(t.mem, CAPACITY)
+    true
+}
+
+// Start before spawning any worker threads. Only the UI thread reads
+// the terminal and owns the process's alternate screen.
+pub fn open(t: *Session) -> bool {
+    if !start_input(t) { return false }
     if !send("\x1b[?1049h\x1b[?7l\x1b[?25l\x1b[?2004h\x1b[2J") {
         close(t)
         return false
@@ -77,11 +84,17 @@ pub fn close(t: *Session) -> bool {
     if t.mem == null { return true }
     let mouse = set_mouse(t, false)
     let sent = send("\x1b[0m\x1b[?2004l\x1b[?7h\x1b[?25h\x1b[?1049l")
+    let restored = stop_input(t)
+    mouse && sent && restored
+}
+
+pub fn stop_input(t: *Session) -> bool {
+    if t.mem == null { return true }
     let restored = tty.restore(&t.raw)
     release(t.mem)
     let signal_status = stop_signals(t)
     *t = zeroed(Session)
-    mouse && sent && restored == 0 && signal_status == 0
+    restored == 0 && signal_status == 0
 }
 
 // 1 delivers an event, 0 means timeout, negative means an I/O error.

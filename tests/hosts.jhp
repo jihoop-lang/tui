@@ -16,3 +16,10 @@ pub fn test_desktop(ctx: *Context) {
         expect_image(gallery, name)
     }
 }
+
+// Bare text metrics, keys and VT output need only Jihoop's built-in JX64 target.
+pub fn test_jihoox(ctx: *Context) {
+    let bin = format(ctx.mem, f"{ctx.tmp}/gallery-jihoox")
+    jihoop(ctx, ["build", "--offline", "--project", "--target", "jihoox", "--static-safety", "-o", bin])
+    expect_image(bin, "jihoox")
+}
