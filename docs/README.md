@@ -10,7 +10,6 @@ Build a terminal interface with keyboard and mouse input that redraws only the c
 - [Draw a frame](frame.md) ![](@/jihoop/computer.svg) Open the alternate screen and center a colored greeting.
 - [Text and width](text.md) ![](@/jihoop/board.svg) Fit wide characters, accents and emoji into a fixed number of columns.
 - [Input and events](events.md) ![](@/jihoop/typewriter.svg) Handle keys, mouse events, pastes, resizing and worker notifications.
-- [Jihoox console](jihoox.md) ![](@/jihoop/board.svg) Inspect the bytes and column width of a Hangul syllable in Glyph Lab.
 
 ## Examples
 

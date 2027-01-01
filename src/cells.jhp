@@ -1,9 +1,0 @@
-// Input decoding, text and frame construction are identical on VT and Jihoox.
-pub import "input.jhp" *
-pub import "unicode.jhp" *
-pub import "format.jhp" { decimal }
-pub import "screen.jhp" {
-    BOLD, ITALIC, UNDERLINE, REVERSE, DEFAULT, style, Frame, Screen,
-    init, destroy, invalidate, begin, cursor, fill, write, text,
-    ALIGN_LEFT, ALIGN_CENTER, ALIGN_RIGHT, label, box, encode
-}

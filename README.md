@@ -11,7 +11,7 @@ or third-party runtime dependency.
 
 ## Try the gallery
 
-Use Git and [Jihoop 0.30.0](https://jihoop-lang.github.io/jihoop/#install) or later.
+Use Git and [Jihoop 0.26.0](https://jihoop-lang.github.io/jihoop/#install) or later.
 Find the gallery in the catalog and install it with its license.
 
 ```sh
@@ -40,26 +40,6 @@ out/tui
 Select a color with **←** and **→** or **Shift+Tab** and **Tab**. You can
 also click or drag across the colors and use the wheel. Resize the terminal
 down to 24 × 13 to see labels shorten. Quit with **q**.
-
-## Glyph Lab on Jihoox
-
-[Glyph Lab](examples/jihoox.jhp) shows UTF-8 bytes and bits for Hangul
-syllables, jamo, combining marks, emoji or your own input. The
-[Jihoox console guide](docs/jihoox.md) explains how to send the same
-frame to the physical screen and a serial terminal.
-
-```sh
-jihoop test --offline console gallery hosts/jihoox
-jihoop -C ../jihoox build sdk --offline
-JIHOOP_LIB="$PWD/../jihoox/out/sdk/lib" jihoop build gallery --offline -O3
-```
-
-Include `out/gallery` as `/bin/gallery` in the guest image. Enter
-`jihoox.run("/bin/gallery")` at `jihoox>`. Press Tab to switch samples,
-Left or Right to inspect a glyph and Enter to edit. Escape returns to
-inspection. Q quits.
-`tui.jihoox` needs only the console and clock services. The regular
-`import tui` text functions still work without a target SDK.
 
 ## Test the library
 
@@ -125,41 +105,6 @@ glyph and `ui.boundary_at_or_after(s, n, offset)` to reach its end. Both
 keep an existing boundary unchanged. In `A한B`, byte offset 4 is between
 two jamo of the same syllable. The two calls return 1 and 10. See
 [moving by glyph](docs/text.md) for examples with ranges and invalid bytes.
-
-## Prepare a label in checked Jihoop
-
-[The terminal renderer](src/unicode.jhp) imports the checked `printable`
-predicate from [label.jihoop](label.jihoop). The same module's
-`labelText` function accepts a complete
-byte string and returns `Option(String)` with `Alloc` and `State` effects.
-It replaces each malformed byte, C0 or C1 control, DEL, directional
-embedding, override or isolate with `?`. A real U+FFFD is preserved.
-Each replacement fits in the consumed prefix, so the filter needs only
-one mutable copy of its input. Use the existing glyph functions for
-cursor motion and clipping after filtering.
-
-The [example](examples/label.jihoop) reads a regular file of up to 16 MiB
-and emits the result without a trailing newline. It opens no terminal
-session. Combine paste chunks before calling `labelText`, since a chunk
-can end inside a valid UTF-8 encoding.
-
-```sh
-jihoop build checked_label --offline -O3
-printf '안녕\tGori\n' > out/input.txt
-out/checked-label out/input.txt
-jihoop test --offline -O3 checked
-```
-
-The example prints `안녕?Gori?`. The optional tests compare the output
-with [the native scalar functions](src/unicode.jhp). Two checked
-properties show each selected scalar is printable and a second pass
-keeps it unchanged.
-
-```sh
-jihoop check --offline --cubical-proof out/label.jcube label.jihoop
-jihoop check --offline --cubical-goals out/label.jgoals label.jihoop
-jproof out/label.jcube out/label.jgoals
-```
 
 ## Fit a label to a column
 

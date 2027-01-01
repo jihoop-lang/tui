@@ -10,7 +10,6 @@
 - [프레임 그리기](frame.md) ![](@/jihoop/computer.svg) 대체 화면을 열고 색을 입힌 인사말을 가운데 정렬합니다.
 - [문자와 칸 너비](text.md) ![](@/jihoop/board.svg) 한글과 결합 문자, 이모지가 지정한 칸 안에 들어가도록 정렬합니다.
 - [입력과 이벤트](events.md) ![](@/jihoop/typewriter.svg) 키 입력, 마우스 이벤트, 붙여넣기, 크기 변경과 작업 스레드 알림을 구분합니다.
-- [Jihoox 콘솔](jihoox.md) ![](@/jihoop/board.svg) 글자 탐색기로 한글의 바이트와 표시 폭을 확인합니다.
 
 ## 예제
 

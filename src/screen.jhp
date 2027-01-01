@@ -225,39 +225,9 @@ fn same(f: *Frame, prev: *Frame, pos: i64) -> bool {
     let a = f.cells + pos
     let b = prev.cells + pos
     if a.style != b.style || a.span != b.span || a.bytes != b.bytes { return false }
-    if a.bytes == 0 { return true }
     equal_bytes(f.text.data + a.offset, prev.text.data + b.offset, a.bytes)
 }
 
-// Visit changed clusters in paint order. Wide continuations belong to
-// their leading cell. Leave both frames live for a second output (COM1)
-// or a retry. A blank has a span of one and no text.
-pub fn changes(d: *Screen, comptime emit: fn(i64, i64, i64, i64, *u8, i64)) {
-    let f = d.back
-    let prev = d.front
-    let full = prev == null || f.rows != prev.rows || f.cols != prev.cols
-    for row in 0..f.rows {
-        for col in 0..f.cols {
-            let pos = row * f.cols + col
-            let c = f.cells + pos
-            if c.span != -1 && (full || !same(f, prev, pos)) {
-                let width = if c.span == 2 { 2 } else { 1 }
-                emit(row, col, width, c.style, f.text.data + c.offset, c.bytes)
-            }
-        }
-    }
-}
-
-pub fn finish(d: *Screen) {
-    d.front = d.back
-    d.back = null
-    let old = d.swap
-    d.swap = d.scratch
-    d.scratch = old
-}
-
-// Keep the VT encoder in the inner paint loop. The native sink converts
-// complete clusters, while this path writes spans directly to one buffer.
 // Serialize changed runs only. Output is valid until the next encode.
 // Use invalidate if writing this byte stream fails.
 pub fn encode(d: *Screen) -> *Buffer {
@@ -296,7 +266,11 @@ pub fn encode(d: *Screen) -> *Buffer {
             string(out, "\x1b[?25h")
         }
     } else if out.len == 0 && prev.show_cursor { string(out, "\x1b[?25l") }
-    finish(d)
+    d.front = f
+    d.back = null
+    let old = d.swap
+    d.swap = d.scratch
+    d.scratch = old
     out
 }
 

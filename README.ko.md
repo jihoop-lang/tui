@@ -9,7 +9,7 @@ jihoop으로 만든 터미널 UI 라이브러리입니다. 키 입력, 마우스
 
 ## 실행하기
 
-Git과 [Jihoop 0.30.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
+Git과 [Jihoop 0.26.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
 카탈로그에서 갤러리를 확인하고 라이선스와 함께 설치하세요.
 
 ```sh
@@ -38,25 +38,6 @@ out/tui
 **←**와 **→** 또는 **Shift+Tab**과 **Tab**으로 색을 고르고 **q**로 종료합니다.
 색상 칸을 클릭하거나 드래그하고 마우스 휠로도 색을 바꿀 수 있습니다.
 터미널을 24 × 13까지 줄이면 긴 이름이 자동으로 줄어듭니다.
-
-## Jihoox 글자 탐색기
-
-[글자 탐색기](examples/jihoox.jhp)는 한글 음절과 자모, 결합 문자,
-이모지를 UTF-8 바이트와 비트 단위로 보여 줍니다. 직접 입력한 줄도
-살펴볼 수 있습니다. [Jihoox 콘솔 가이드](docs/ko/jihoox.md)에서
-실제 화면과 직렬 터미널에 같은 프레임을 그리는 방법을 확인하세요.
-
-```sh
-jihoop test --offline console gallery hosts/jihoox
-jihoop -C ../jihoox build sdk --offline
-JIHOOP_LIB="$PWD/../jihoox/out/sdk/lib" jihoop build gallery --offline -O3
-```
-
-게스트 이미지에 `out/gallery`를 `/bin/gallery`로 넣고 `jihoox>` 프롬프트에서
-`jihoox.launch("/bin/gallery", ["--ko"])`를 입력하세요. Tab으로 예문을 바꾸고
-방향키로 글자를 고릅니다. Enter로 입력을 시작하고 Esc로 검사 화면에
-돌아갑니다. Q로 닫습니다. `tui.jihoox`에는 콘솔과 시계 서비스만
-필요합니다. 기존 `import tui`로 쓰는 글자 함수에는 SDK가 필요 없습니다.
 
 ## 라이브러리 검사하기
 
@@ -123,38 +104,6 @@ JIHOOP_LIB="$PWD/../jihoox/out/sdk/lib" jihoop build gallery --offline -O3
 바이트 위치 4는 한 음절을 이루는 두 자모 사이입니다. 두 함수는 각각 1과
 10을 돌려줍니다. [글자 단위로 이동하기](docs/ko/text.md)에서 범위를
 지정하거나 잘못된 바이트를 처리하는 방법을 확인하세요.
-
-## 검사된 Jihoop 코드로 레이블 준비하기
-
-[터미널 렌더러](src/unicode.jhp)는 [label.jihoop](label.jihoop)의 검사된
-`printable` 함수를 가져옵니다. 같은 모듈의 `labelText`는 완성된 바이트 문자열을
-받아 `Option(String)`을 반환합니다. 필요한 효과는 `Alloc`과 `State`입니다.
-잘못된 바이트, C0·C1 제어 문자, DEL, 텍스트 방향을 바꾸거나 격리하는
-제어 문자를 각각 `?`로 바꿉니다. 원래 입력에 있던 U+FFFD는 유지합니다.
-바꾼 문자가 이미 읽은 범위에 들어가므로 쓰기 가능한 입력 복사본 하나로
-처리합니다. 필터링 후 커서 이동과 잘라내기에는 기존 글자 함수를 사용하세요.
-
-[예제](examples/label.jihoop)는 16MiB 이하의 일반 파일을 읽어 마지막에
-줄바꿈을 덧붙이지 않고 결과를 출력합니다. 터미널 세션을 열지 않습니다.
-붙여넣기 이벤트 중간에 UTF-8 문자가 끊길 수 있으므로 모든 조각을 합친 뒤
-`labelText`에 넘기세요.
-
-```sh
-jihoop build checked_label --offline -O3
-printf '안녕\tGori\n' > out/input.txt
-out/checked-label out/input.txt
-jihoop test --offline -O3 checked
-```
-
-예제는 `안녕?Gori?`를 출력합니다. 선택 테스트는 [네이티브 스칼라 함수](src/unicode.jhp)와
-결과를 비교합니다. 선택된 스칼라가 출력 가능하고 다시 필터링해도 바뀌지
-않는다는 두 명제의 증명은 다음 명령으로 검사합니다.
-
-```sh
-jihoop check --offline --cubical-proof out/label.jcube label.jihoop
-jihoop check --offline --cubical-goals out/label.jgoals label.jihoop
-jproof out/label.jcube out/label.jgoals
-```
 
 ## 정해진 폭에 글자 맞추기
 

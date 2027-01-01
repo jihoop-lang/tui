@@ -6,7 +6,6 @@ import std.release { packages }
 pub fn ci(ctx: *Context) {
     check(ctx)
     for opt in ["-O0", "-O3"] { test(ctx, str(opt)) }
-    jihoop(ctx, ["test", "--offline", "-O3", "checked"])
 }
 
 // Exercise the portable subset on hosts without Linux PTYs.
