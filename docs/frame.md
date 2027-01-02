@@ -1,7 +1,7 @@
 # Draw your first frame
 
 With the [catalog](start.md), run `jihoop add tui` beside `project.jhp` to
-lock a commit from `main`. Commit `project.jhp` and `jihoop.lock` together.
+follow `main`. Commit `project.jhp`. Run `jihoop fetch` to refresh `main`.
 For a sibling checkout use `jihoop add tui path ../tui`. Save the program
 below as the entry and run `jihoop run` in a UTF-8 terminal. Press a key to return.
 

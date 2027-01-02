@@ -1,7 +1,7 @@
 # 첫 프레임 그리기
 
 [카탈로그](start.md)가 있는 컴파일러로 `project.jhp` 옆에서 `jihoop add tui`를
-실행하면 `main`의 커밋을 고정합니다. `project.jhp`와 `jihoop.lock`을 함께 커밋하세요.
+실행하면 `main` 브랜치를 사용합니다. `project.jhp`를 커밋하세요. `jihoop fetch`로 `main`을 갱신할 수 있습니다.
 이웃한 저장소는 `jihoop add tui path ../tui`로 연결하세요.
 아래 코드를 진입 파일로 저장하고 UTF-8 터미널에서 `jihoop run`을 실행하세요.
 키를 누르면 돌아옵니다.

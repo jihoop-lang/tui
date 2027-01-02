@@ -11,7 +11,7 @@ or third-party runtime dependency.
 
 ## Try the gallery
 
-Use Git and [Jihoop 0.26.0](https://jihoop-lang.github.io/jihoop/#install) or later.
+Use Git and [Jihoop main](https://github.com/jihoop-lang/jihoop/tree/main).
 Find the gallery in the catalog and install it with its license.
 
 ```sh
@@ -70,7 +70,7 @@ the raw wait status. See [pipes](tests/pipes.jhp) and
 ## Draw a frame
 
 Run `jihoop add tui` inside your project to use the library from `main`.
-Commit `project.jhp` and `jihoop.lock`. For a sibling checkout, use
+Commit `project.jhp`. Run `jihoop fetch` to refresh `main`. For a sibling checkout, use
 `jihoop add tui path ../tui`. The package entry is [mod.jhp](mod.jhp).
 Existing `import "@tui/tui.jhp" as ui` imports continue to work.
 This program waits for a key after drawing.
